@@ -202,4 +202,17 @@ describe('PrescribedCasesView Component', () => {
     expect(mobilePos2).toBeGreaterThan(mobilePos1);
     expect(mobilePos3).toBeGreaterThan(mobilePos2);
   });
+
+  it('does not render a Download button even when items have a PDF document', () => {
+    const html = renderToStaticMarkup(
+      <PrescribedCasesView
+        cases={MOCK_CASES}
+        unitName="Prescribed Cases"
+        unitTitle="Landmark Prescribed Cases"
+      />
+    );
+
+    expect(html).toContain('View');
+    expect(html).not.toContain('>Download<');
+  });
 });

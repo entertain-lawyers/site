@@ -9,7 +9,6 @@ import {
   BookOpen,
   Filter,
   Eye,
-  Download,
   FileText,
   Lock,
   LockOpen,
@@ -219,23 +218,6 @@ export default function PrescribedCasesView({
     }
   });
 
-  const handleDownload = (item: PrescribedCaseItem) => {
-    if (!item.documentId && !item.document) {
-      if (typeof window !== 'undefined') {
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-        window.location.assign(`/read/${item.id}`);
-      }
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = `/api/documents/${item.id}/pdf`;
-    a.download = `${item.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
-    a.target = '_blank';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  };
-
   const syllabusFilterLabel =
     filter === 'NEW_CASE'
       ? 'New Syllabus'
@@ -442,7 +424,6 @@ export default function PrescribedCasesView({
                     key={item.id}
                     item={item}
                     index={index}
-                    onDownload={() => handleDownload(item)}
                   />
                 ))}
               </div>
@@ -454,7 +435,6 @@ export default function PrescribedCasesView({
                     key={item.id}
                     item={item}
                     index={index}
-                    onDownload={() => handleDownload(item)}
                   />
                 ))}
               </div>
@@ -467,7 +447,6 @@ export default function PrescribedCasesView({
                   key={`mobile-${item.id}`}
                   item={item}
                   index={startIndex + i + 1}
-                  onDownload={() => handleDownload(item)}
                 />
               ))}
             </div>
@@ -540,11 +519,9 @@ export default function PrescribedCasesView({
 function PrescribedCaseCard({
   item,
   index,
-  onDownload,
 }: {
   item: PrescribedCaseItem;
   index: number;
-  onDownload: () => void;
 }) {
   const cat = getCaseCategory(item);
   const caseLawCat = getCaseLawCategory(item);
@@ -617,7 +594,7 @@ function PrescribedCaseCard({
         </div>
       </div>
 
-      {/* Action Buttons: [View] [Download / Read Note] matching Acts & Laws */}
+      {/* Action Buttons: [View] (and [Read Note] when no PDF document) */}
       <div className="mt-3 pt-2.5 border-t border-border/40 dark:border-white/5 flex items-center justify-end gap-2">
         <Link
           href={`/resources/${item.id}?from=syllabus`}
@@ -627,16 +604,7 @@ function PrescribedCaseCard({
           <span>View</span>
         </Link>
 
-        {hasDocument ? (
-          <button
-            type="button"
-            onClick={onDownload}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent text-xs font-bold text-white hover:bg-accent-hover shadow-xs transition-all active:scale-[0.98]"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Download</span>
-          </button>
-        ) : (
+        {!hasDocument && (
           <Link
             href={`/read/${item.id}?from=syllabus`}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent text-xs font-bold text-white hover:bg-accent-hover shadow-xs transition-all active:scale-[0.98]"
