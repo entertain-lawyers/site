@@ -25,6 +25,8 @@ const InstagramIcon = () => (
   </svg>
 );
 
+export const revalidate = 3600;
+
 export const metadata: Metadata = {
   title: 'Our Team',
   description: 'Meet our team of experienced legal professionals and advocates.',

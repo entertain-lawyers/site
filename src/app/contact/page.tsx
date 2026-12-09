@@ -2,6 +2,8 @@ import { getDictionary } from '@/lib/i18n';
 import { getSiteSettings, phoneHref } from '@/lib/site-settings';
 import { MapPin, Phone, Mail } from 'lucide-react';
 
+export const revalidate = 3600;
+
 export async function generateMetadata() {
   const dict = await getDictionary();
   const settings = await getSiteSettings();

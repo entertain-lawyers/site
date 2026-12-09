@@ -66,7 +66,7 @@ const inputClass = 'w-full rounded-xl border border-border bg-background px-4 py
 
 export default function ConsultationForm({
   lawyers = [],
-  selectedLawyer = null,
+  selectedLawyer,
   onSelectLawyer,
   isHighlighted = false,
 }: ConsultationFormProps = {}) {
@@ -74,6 +74,21 @@ export default function ConsultationForm({
   const prefilledClaim = Number(searchParams.get('claimAmount')) || undefined;
   const prefilledFee = Number(searchParams.get('courtFee')) || undefined;
   const referralSource = searchParams.get('source') || searchParams.get('ref') || 'website';
+  const lawyerQueryParam = searchParams.get('lawyer');
+  const [internalLawyer, setInternalLawyer] = useState<ConsultationLawyer | null>(() =>
+    lawyerQueryParam
+      ? lawyers.find((l) => l.slug === lawyerQueryParam || l.id === lawyerQueryParam) ?? null
+      : null
+  );
+  const effectiveSelectedLawyer =
+    selectedLawyer !== undefined ? selectedLawyer : internalLawyer;
+  const handleSelectLawyer = (lawyer: ConsultationLawyer | null) => {
+    if (onSelectLawyer) {
+      onSelectLawyer(lawyer);
+    } else {
+      setInternalLawyer(lawyer);
+    }
+  };
   const [values, setValues] = useState<IntakeValues>({
     fullName: '',
     phone: '',
@@ -106,8 +121,8 @@ export default function ConsultationForm({
         claimAmount: prefilledClaim,
         courtFeeEstimated: prefilledFee,
         referralSource,
-        lawyerId: selectedLawyer?.id || null,
-        lawyerName: selectedLawyer?.name || null,
+        lawyerId: effectiveSelectedLawyer?.id || null,
+        lawyerName: effectiveSelectedLawyer?.name || null,
       });
       if (!result.success) {
         setError(result.error || 'Please review the required fields and try again.');
@@ -127,7 +142,7 @@ export default function ConsultationForm({
         <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" aria-hidden="true" />
         <div><h3 className="text-2xl font-black text-navy dark:text-white">Request received</h3><p className="mt-2 text-sm text-text-secondary">Thank you, {values.fullName}. Our team will review your request and contact you by phone or WhatsApp.</p></div>
         <p className="rounded-xl bg-surface-alt p-3 font-mono text-sm text-accent">Reference: {reference}</p>
-        <button type="button" onClick={() => { setReference(''); setValues((current) => ({ ...current, fullName: '', phone: '', whatsappNumber: '', permanentAddress: '', temporaryAddress: '', email: '', subject: '', description: '' })); onSelectLawyer?.(null); }} className="rounded-xl border border-border px-4 py-2 text-sm font-bold text-text-primary hover:border-accent">Submit another request</button>
+        <button type="button" onClick={() => { setReference(''); setValues((current) => ({ ...current, fullName: '', phone: '', whatsappNumber: '', permanentAddress: '', temporaryAddress: '', email: '', subject: '', description: '' })); handleSelectLawyer(null); }} className="rounded-xl border border-border px-4 py-2 text-sm font-bold text-text-primary hover:border-accent">Submit another request</button>
       </section>
     );
   }
@@ -139,7 +154,7 @@ export default function ConsultationForm({
         <p className="text-sm text-text-secondary">Tell us how to reach you and briefly explain the legal matter.</p>
       </header>
 
-      {selectedLawyer && <div className="flex items-center justify-between gap-3 rounded-xl border border-accent/20 bg-accent/5 p-3 text-sm"><p className="min-w-0 text-text-primary"><span className="font-bold">Selected advocate:</span> Advocate {selectedLawyer.name} <span className="text-text-muted">({selectedLawyer.title || 'Advocate'})</span></p><button type="button" onClick={() => onSelectLawyer?.(null)} className="shrink-0 text-xs font-bold text-accent underline">Clear</button></div>}
+      {effectiveSelectedLawyer && <div className="flex items-center justify-between gap-3 rounded-xl border border-accent/20 bg-accent/5 p-3 text-sm"><p className="min-w-0 text-text-primary"><span className="font-bold">Selected advocate:</span> Advocate {effectiveSelectedLawyer.name} <span className="text-text-muted">({effectiveSelectedLawyer.title || 'Advocate'})</span></p><button type="button" onClick={() => handleSelectLawyer(null)} className="shrink-0 text-xs font-bold text-accent underline">Clear</button></div>}
 
       {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{error}</p>}
 
@@ -159,7 +174,7 @@ export default function ConsultationForm({
       <details className="group rounded-xl border border-border bg-surface-alt">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 text-sm font-bold text-text-primary"><span>Consultation preferences (optional)</span><ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
         <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-2">
-          {lawyers.length > 0 && <Field label="Preferred advocate"><select className={inputClass} value={selectedLawyer?.id || ''} onChange={(e) => onSelectLawyer?.(lawyers.find((lawyer) => lawyer.id === e.target.value) || null)}><option value="">General chambers assignment</option>{lawyers.map((lawyer) => <option key={lawyer.id} value={lawyer.id}>{lawyer.name} — {lawyer.title || 'Advocate'}</option>)}</select></Field>}
+          {lawyers.length > 0 && <Field label="Preferred advocate"><select className={inputClass} value={effectiveSelectedLawyer?.id || ''} onChange={(e) => handleSelectLawyer(lawyers.find((lawyer) => lawyer.id === e.target.value) || null)}><option value="">General chambers assignment</option>{lawyers.map((lawyer) => <option key={lawyer.id} value={lawyer.id}>{lawyer.name} — {lawyer.title || 'Advocate'}</option>)}</select></Field>}
           <Field label="Practice area"><select className={inputClass} value={values.practiceArea} onChange={(e) => update('practiceArea', e.target.value)}>{PRACTICE_AREAS.map((area) => <option key={area.value} value={area.value}>{area.label}</option>)}</select></Field>
           <Field label="Preferred contact method"><select className={inputClass} value={values.preferredContactMethod} onChange={(e) => update('preferredContactMethod', e.target.value as IntakeValues['preferredContactMethod'])}><option value="PHONE">Phone</option><option value="WHATSAPP">WhatsApp</option><option value="EMAIL" disabled={!values.email}>Email (add email above)</option></select></Field>
           <Field label="Consultation mode"><select className={inputClass} value={values.consultationMode} onChange={(e) => update('consultationMode', e.target.value as IntakeValues['consultationMode'])}><option value="PHYSICAL">Office visit</option><option value="ONLINE">Online / call</option><option value="EITHER">Either</option></select></Field>

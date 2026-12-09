@@ -54,6 +54,7 @@ export const createPublicationAction = createSafeAction(async (args: z.infer<typ
 
   revalidatePath('/admin/publications');
   revalidatePath('/publications');
+  revalidatePath(`/publications/${pub.slug}`);
   return { id: pub.id };
 });
 
@@ -84,6 +85,8 @@ export const updatePublicationAction = createSafeAction(async (args: z.infer<typ
 
   revalidatePath('/admin/publications');
   revalidatePath('/publications');
+  revalidatePath(`/publications/${pub.slug}`);
+  if (existing.slug !== pub.slug) revalidatePath(`/publications/${existing.slug}`);
   return { success: true };
 });
 
@@ -121,5 +124,6 @@ export const deletePublicationAction = createSafeAction(async (args: z.infer<typ
 
   revalidatePath('/admin/publications');
   revalidatePath('/publications');
+  revalidatePath(`/publications/${existing.slug}`);
   return { success: true };
 });

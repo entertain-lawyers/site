@@ -147,6 +147,7 @@ export default function UnitDirectContentView({
             {activeResource.canAccess && (
               <Link
                 href={`/read/${activeResource.id}`}
+                prefetch={false}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl bg-accent text-white hover:bg-accent/90 text-xs font-bold shadow-sm transition-all duration-200 hover:-translate-y-0.5"
                 title="Open fullscreen reader"
                 {...(activeResource.type === 'OLD_QUESTION' ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
@@ -213,6 +214,7 @@ export default function UnitDirectContentView({
             </p>
             <Link
               href={loginUrl}
+              prefetch={false}
               className="inline-flex items-center justify-center px-6 py-2.5 rounded-xl bg-accent text-white font-bold text-sm hover:bg-accent/90 transition-colors shadow-sm"
             >
               Sign In to Continue
@@ -276,6 +278,7 @@ export default function UnitDirectContentView({
             </p>
             <Link
               href={`/read/${activeResource.id}`}
+              prefetch={false}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-accent text-white font-bold text-sm hover:bg-accent/90 transition-all shadow-md hover:-translate-y-0.5"
               {...(activeResource.type === 'OLD_QUESTION' ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
             >

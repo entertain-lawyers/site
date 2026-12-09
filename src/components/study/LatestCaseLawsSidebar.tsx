@@ -79,6 +79,7 @@ export default function LatestCaseLawsSidebar({
               <article className="group rounded-xl border border-border/70 bg-surface-alt/40 p-2.5 transition-all duration-200 hover:border-accent/40 hover:bg-accent/5 hover:shadow-2xs">
                 <Link
                   href={`/read/${c.id}?from=case_law`}
+                  prefetch={false}
                   className="flex items-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
                 >
                   {/* Thumbnail */}
@@ -126,6 +127,7 @@ export default function LatestCaseLawsSidebar({
       <div className="mt-3 pt-3 border-t border-border/70">
         <Link
           href="/study?type=CASE_LAW"
+          prefetch={false}
           className="flex items-center justify-center gap-1.5 w-full py-2 px-3 text-xs font-bold text-accent bg-accent/5 hover:bg-accent/15 border border-accent/20 rounded-xl transition-all text-center shadow-2xs hover:shadow-xs"
         >
           <span>Explore All Precedents &amp; Cases</span>

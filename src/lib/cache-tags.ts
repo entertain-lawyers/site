@@ -16,3 +16,6 @@ export const SUBJECTS_CACHE_TAG = 'subjects';
 /** Cache tag for the homepage popup announcement. */
 export const ANNOUNCEMENT_CACHE_TAG = 'announcement';
 
+/** Cache tag for admin-managed URL redirect rules. */
+export const REDIRECTS_CACHE_TAG = 'redirects';
+

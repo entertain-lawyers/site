@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { getPublishedHistoricalFact } from './validate';
+import { maybeRedirectFromRules } from '@/lib/redirects';
 
 /**
  * Resolve existence before the segment's loading.tsx Suspense boundary renders.
@@ -18,6 +19,7 @@ export default async function HistoricalFactLayout({
   const fact = await getPublishedHistoricalFact(id);
 
   if (!fact) {
+    await maybeRedirectFromRules(`/historical-facts/${id}`);
     notFound();
   }
 

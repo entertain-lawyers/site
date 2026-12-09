@@ -1,8 +1,11 @@
+import { Suspense } from 'react';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import { ChevronLeft, ShieldCheck } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import ConsultationForm, { ConsultationLawyer } from '@/components/consultation/ConsultationForm';
+
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: 'Book a Consultation | Legal Advisory Nepal',
@@ -10,25 +13,14 @@ export const metadata: Metadata = {
   alternates: { canonical: '/consultation/book' },
 };
 
-interface GeneralBookingPageProps {
-  searchParams: Promise<{ lawyer?: string }>;
-}
-
-export default async function GeneralBookingPage({ searchParams }: GeneralBookingPageProps) {
-  const { lawyer: lawyerSlug } = await searchParams;
-
+export default async function GeneralBookingPage() {
   let lawyers: ConsultationLawyer[] = [];
-  let preselectedLawyer: ConsultationLawyer | null = null;
 
   try {
     lawyers = await prisma.consultationLawyer.findMany({
       where: { isAvailable: true },
       orderBy: [{ isFeatured: 'desc' }, { displayOrder: 'asc' }],
     });
-
-    if (lawyerSlug) {
-      preselectedLawyer = lawyers.find((l) => l.slug === lawyerSlug || l.id === lawyerSlug) || null;
-    }
   } catch (err) {
     console.error('[GeneralBookingPage] Failed to fetch lawyers:', err);
   }
@@ -58,10 +50,9 @@ export default async function GeneralBookingPage({ searchParams }: GeneralBookin
           </p>
         </div>
 
-        <ConsultationForm
-          lawyers={lawyers}
-          selectedLawyer={preselectedLawyer}
-        />
+        <Suspense fallback={null}>
+          <ConsultationForm lawyers={lawyers} />
+        </Suspense>
       </div>
     </main>
   );

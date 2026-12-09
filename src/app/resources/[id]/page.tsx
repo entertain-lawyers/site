@@ -10,7 +10,6 @@ import { env } from '@/env';
 import { Metadata } from 'next';
 import { getDictionary } from '@/lib/i18n';
 import { serializeJsonLd, getSiteUrl } from '@/lib/seo';
-import { getScriptNonce } from '@/lib/csp';
 import { resourceBodyStatus } from '@/lib/resource-status';
 import { cache } from 'react';
 import { BookOpen, FileText, Lock, ChevronLeft, ChevronRight, LockOpen } from 'lucide-react';
@@ -128,7 +127,6 @@ export default async function ResourcePage({
   const { id } = await params;
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const session = await auth();
-  const nonce = await getScriptNonce();
 
   const getResourceTypeLabel = (type: string) => {
     switch (type) {
@@ -256,7 +254,6 @@ export default async function ResourcePage({
   return (
     <div className="bg-background min-h-screen pb-20">
       <script
-        nonce={nonce}
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: serializeJsonLd({
@@ -281,7 +278,7 @@ export default async function ResourcePage({
             <li>
               <div className="flex items-center">
                 <ChevronRight className="w-3.5 h-3.5 mx-1 text-border-strong" />
-                <Link href={`/study?type=${resource.type}`} className="hover:text-accent font-medium transition-colors">
+                <Link href={`/study?type=${resource.type}`} prefetch={false} className="hover:text-accent font-medium transition-colors">
                   {getResourceTypeLabel(resource.type) || 'Study'}
                 </Link>
               </div>
@@ -294,6 +291,7 @@ export default async function ResourcePage({
                     href={resource.type === 'OLD_QUESTION' && effectiveSemesterId
                       ? `/study?type=OLD_QUESTION&semester=${effectiveSemesterId}`
                       : `/semesters/${effectiveSemesterId}`}
+                    prefetch={false}
                     className="hover:text-accent font-medium transition-colors"
                   >
                     {semesterName}
@@ -305,7 +303,7 @@ export default async function ResourcePage({
               <li>
                 <div className="flex items-center">
                   <ChevronRight className="w-3.5 h-3.5 mx-1 text-border-strong" />
-                  <Link href={`/study?type=${resource.type}${effectiveSemesterId ? `&semester=${effectiveSemesterId}` : ''}&subject=${resource.subjectId}`} className="hover:text-accent font-medium transition-colors">
+                  <Link href={`/study?type=${resource.type}${effectiveSemesterId ? `&semester=${effectiveSemesterId}` : ''}&subject=${resource.subjectId}`} prefetch={false} className="hover:text-accent font-medium transition-colors">
                     {resource.subject.name}
                   </Link>
                 </div>
@@ -315,7 +313,7 @@ export default async function ResourcePage({
               <li>
                 <div className="flex items-center">
                   <ChevronRight className="w-3.5 h-3.5 mx-1 text-border-strong" />
-                  <Link href={`/study?type=${resource.type}${effectiveSemesterId ? `&semester=${effectiveSemesterId}` : ''}&subject=${resource.subjectId}&unit=${resource.unitId}`} className="hover:text-accent font-medium transition-colors">
+                  <Link href={`/study?type=${resource.type}${effectiveSemesterId ? `&semester=${effectiveSemesterId}` : ''}&subject=${resource.subjectId}&unit=${resource.unitId}`} prefetch={false} className="hover:text-accent font-medium transition-colors">
                     {resource.unit.name}
                   </Link>
                 </div>
@@ -444,6 +442,7 @@ export default async function ResourcePage({
                 {resource.documentId && (
                   <Link
                     href={`/read/${resource.id}${forwardQuery}`}
+                    prefetch={false}
                     className="w-full sm:w-auto inline-flex items-center justify-center px-10 py-4 text-sm font-bold rounded-xl text-white bg-accent hover:bg-accent-hover transition-all shadow-[0_4px_15px_rgba(var(--color-accent),0.3)] hover:shadow-[0_6px_20px_rgba(var(--color-accent),0.4)] hover:-translate-y-0.5 group mb-6"
                     {...(resource.type === 'OLD_QUESTION' ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                   >
@@ -455,6 +454,7 @@ export default async function ResourcePage({
                 {resourceBodyStatus(resource) === 'WRITTEN' && (
                   <Link
                     href={`/read/${resource.id}${forwardQuery}`}
+                    prefetch={false}
                     className="w-full sm:w-auto inline-flex items-center justify-center px-10 py-4 text-sm font-bold rounded-xl text-white bg-accent hover:bg-accent-hover transition-all shadow-[0_4px_15px_rgba(var(--color-accent),0.3)] hover:shadow-[0_6px_20px_rgba(var(--color-accent),0.4)] hover:-translate-y-0.5 group mb-6"
                   >
                     <BookOpen className="w-5 h-5 mr-3 group-hover:scale-110 transition-transform" />
@@ -561,6 +561,7 @@ export default async function ResourcePage({
             {prevResource ? (
               <Link
                 href={`/resources/${prevResource.id}`}
+                prefetch={false}
                 className="group flex items-center gap-3 text-sm font-bold text-navy dark:text-white hover:text-accent dark:hover:text-accent transition-colors w-full sm:w-auto sm:max-w-[45%] p-4 rounded-xl hover:bg-surface border border-transparent hover:border-border dark:hover:border-white/10"
               >
                 <ChevronLeft className="w-5 h-5 flex-shrink-0 text-text-muted group-hover:text-accent transition-colors" />
@@ -571,6 +572,7 @@ export default async function ResourcePage({
             {nextResource ? (
               <Link
                 href={`/resources/${nextResource.id}`}
+                prefetch={false}
                 className="group flex items-center justify-end gap-3 text-sm font-bold text-navy dark:text-white hover:text-accent dark:hover:text-accent transition-colors w-full sm:w-auto sm:max-w-[45%] text-right p-4 rounded-xl hover:bg-surface border border-transparent hover:border-border dark:hover:border-white/10"
               >
                 <span className="truncate">{nextResource.title}</span>

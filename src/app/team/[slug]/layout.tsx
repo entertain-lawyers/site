@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
+import { maybeRedirectFromRules } from '@/lib/redirects';
 
 /**
  * Resolve existence before parent/segment loading.tsx Suspense boundaries —
@@ -22,6 +23,7 @@ export default async function TeamMemberLayout({
   });
 
   if (!member || !member.isPublished) {
+    await maybeRedirectFromRules(`/team/${slug}`);
     notFound();
   }
 

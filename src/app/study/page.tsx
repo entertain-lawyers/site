@@ -480,7 +480,7 @@ export default async function StudyPage(props: { searchParams: SearchParams }) {
   }
 
   const parsedCaseCategory = parseCaseCategory(searchParams.caseCategory);
-  const session = await auth();
+  const session = selectedUnitId ? await auth() : null;
   const selectedSubject = subjects.find(s => s.id === selectedSubjectId);
   const selectedUnit = units.find(u => u.id === selectedUnitId);
   const isPrescribed = Boolean(
@@ -784,6 +784,7 @@ export default async function StudyPage(props: { searchParams: SearchParams }) {
                           <h3 className="text-lg font-bold text-navy dark:text-white group-hover:text-accent transition-colors mb-4 line-clamp-2 leading-tight">
                             <Link
                               href={resourceHref}
+                              prefetch={false}
                               className="focus:outline-none"
                               {...(resource.type === 'OLD_QUESTION' ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                             >

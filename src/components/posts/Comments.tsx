@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Loader2, LogIn, MessageSquare, Send, Trash2 } from 'lucide-react';
 import { AnimatePresence, Appear, MotionButton } from '@/components/motion/primitives';
+import { fetchClientSessionIfHinted } from '@/hooks/use-client-session';
+import { hasLoggedInHint } from '@/lib/client-session-cookie';
 
 interface CommentItem {
   id: string;
@@ -98,19 +100,27 @@ export default function Comments({
     [pathname]
   );
 
+  const containerRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     let cancelled = false;
+    let started = false;
+
     const load = async () => {
+      if (started) return;
+      started = true;
       try {
         const query = `postId=${encodeURIComponent(postId)}&type=${encodeURIComponent(postType)}`;
-        const [commentsRes, sessionRes] = await Promise.all([
-          fetch(`/api/comments?${query}`, { cache: 'no-store' }),
-          fetch('/api/auth/session', { cache: 'no-store' }),
+        const isSignedIn = hasLoggedInHint();
+        const [commentsRes, session] = await Promise.all([
+          fetch(`/api/comments?${query}`, {
+            cache: isSignedIn ? 'no-store' : 'default',
+          }),
+          fetchClientSessionIfHinted(),
         ]);
 
-        if (sessionRes.ok) {
-          const session = await sessionRes.json().catch(() => null);
-          if (!cancelled) setUser(session?.user ?? null);
+        if (!cancelled) {
+          setUser(session?.user ?? null);
         }
         if (commentsRes.ok) {
           const data = await commentsRes.json().catch(() => ({ comments: [] }));
@@ -122,9 +132,28 @@ export default function Comments({
         if (!cancelled) setLoading(false);
       }
     };
-    load();
+
+    if (typeof IntersectionObserver === 'undefined' || !containerRef.current) {
+      void load();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          void load();
+        }
+      },
+      { rootMargin: '300px 0px' }
+    );
+    observer.observe(containerRef.current);
+
     return () => {
       cancelled = true;
+      observer.disconnect();
     };
   }, [postId, postType]);
 
@@ -200,7 +229,7 @@ export default function Comments({
   // Study / Law Notes / Case Laws Redesigned Discussion Layout
   if (variant === 'study') {
     return (
-      <section aria-labelledby="discussion-heading" className="mt-10 scroll-mt-24 rounded-2xl border border-border/80 bg-surface/90 dark:bg-zinc-900/60 p-6 sm:p-8 shadow-xs">
+      <section ref={containerRef} aria-labelledby="discussion-heading" className="mt-10 scroll-mt-24 rounded-2xl border border-border/80 bg-surface/90 dark:bg-zinc-900/60 p-6 sm:p-8 shadow-xs">
         {/* Discussion Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-border/70">
           <div className="flex items-center gap-3">
@@ -408,7 +437,7 @@ export default function Comments({
 
   // Classic News Version (kept 100% as is per requirement)
   return (
-    <section aria-labelledby="comments-heading" className="mt-8 scroll-mt-24 border border-border bg-surface">
+    <section ref={containerRef} aria-labelledby="comments-heading" className="mt-8 scroll-mt-24 border border-border bg-surface">
       <div className="flex items-center justify-between gap-3 bg-navy px-4 py-2.5 dark:bg-zinc-900 dark:border-b dark:border-white/10">
         <h2
           id="comments-heading"

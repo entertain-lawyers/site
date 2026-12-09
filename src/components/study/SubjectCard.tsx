@@ -64,7 +64,7 @@ export function SubjectCard({ title, subtitle, href, icon: Icon, effects = false
   const theme = effects ? EFFECT_THEMES[variant] : null;
 
   return (
-    <Link href={href} className={`group block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-2xl ${effects ? "relative" : ""}`}>
+    <Link href={href} prefetch={false} className={`group block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-2xl ${effects ? "relative" : ""}`}>
       {/* Soft themed glow behind the card on hover */}
       {theme && (
         <div

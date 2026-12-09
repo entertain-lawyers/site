@@ -4,8 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { getWordPressPosts, mapCategoryToType, type WordPressLanguage } from '@/lib/wordpress';
 import { getSiteUrl, wordPressArticlePath } from '@/lib/seo';
 
-// Rebuild the sitemap hourly without rebuilding the whole site.
-export const revalidate = 3600;
+// Rebuild the sitemap every 4 hours without rebuilding the whole site.
+export const revalidate = 14400;
 
 interface StaticRoute {
   path: string;
@@ -74,8 +74,15 @@ async function wordpressArticleRoutes(
   }
 
   const pages = [first];
-  for (let page = 2; page <= totalPages; page++) {
-    pages.push(await getWordPressPosts({ ...query, page }));
+  const BATCH_SIZE = 5;
+  for (let start = 2; start <= totalPages; start += BATCH_SIZE) {
+    const end = Math.min(start + BATCH_SIZE - 1, totalPages);
+    const batch = await Promise.all(
+      Array.from({ length: end - start + 1 }, (_, i) =>
+        getWordPressPosts({ ...query, page: start + i })
+      )
+    );
+    pages.push(...batch);
   }
 
   const routes: MetadataRoute.Sitemap = [];

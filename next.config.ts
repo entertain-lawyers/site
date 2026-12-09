@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { buildCsp } from "./src/lib/csp-policy";
 
 const nextConfig: NextConfig = {
   deploymentId:
@@ -41,9 +42,6 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     const securityHeaders = [
-      // CSP is applied per-request in src/proxy.ts with a nonce; setting it
-      // here too would create a second, unsafe-inline policy that browsers
-      // enforce as a conjunction and defeat the nonce.
       {
         key: 'X-Content-Type-Options',
         value: 'nosniff',
@@ -70,6 +68,20 @@ const nextConfig: NextConfig = {
       {
         source: '/(.*)',
         headers: securityHeaders,
+      },
+      {
+        // Public and static/ISR routes get a static CSP at the CDN edge so
+        // RootLayout never has to read headers() or run proxy.ts per request.
+        // Protected dynamic routes (/admin, /dashboard, /read, /profile) are
+        // excluded here so proxy.ts can emit a strict per-request nonce policy
+        // without creating a second conjunction header.
+        source: '/((?!admin(?:/|$)|dashboard(?:/|$)|read(?:/|$)|profile(?:/|$)).*)',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: buildCsp(),
+          },
+        ],
       },
       {
         // The act reader modal embeds this PDF proxy in an iframe on the same

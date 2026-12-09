@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { Dictionary } from '@/lib/i18n';
+import { Dictionary, getDictionaryForLocale } from '@/lib/i18n-dict';
 import { Phone, Mail, MapPin } from 'lucide-react';
 import { copyrightLine, phoneHref, type SiteSettings } from '@/lib/site-settings';
+import LocalizedText from './LocalizedText';
 
 interface FooterProps {
   dict: Dictionary;
@@ -9,6 +10,7 @@ interface FooterProps {
 }
 
 export default function Footer({ dict, settings }: FooterProps) {
+  const neDict = getDictionaryForLocale('ne');
   const socialLinks = [
     settings.facebookUrl && {
       name: 'Facebook',
@@ -59,7 +61,10 @@ export default function Footer({ dict, settings }: FooterProps) {
           <div className="lg:col-span-1 flex flex-col">
             <h3 className="text-base font-black mb-5 tracking-widest text-navy dark:text-[#ddba76] uppercase">{settings.organizationName}</h3>
             <p className="text-text-secondary dark:text-white/90 leading-relaxed text-[14px] sm:text-[15px] mb-5 font-medium">
-              {dict.brandDesc || "Nepal's premium legal educational platform. We provide comprehensive study materials for BA.LLB and LLB students."}
+              <LocalizedText
+                en={dict.brandDesc || "Nepal's premium legal educational platform. We provide comprehensive study materials for BA.LLB and LLB students."}
+                ne={neDict.brandDesc}
+              />
             </p>
           </div>
 
@@ -151,7 +156,10 @@ export default function Footer({ dict, settings }: FooterProps) {
         {/* Copyright & Legal */}
         <div className="border-t border-border dark:border-white/10 pt-6 flex flex-col md:flex-row justify-between items-center gap-6">
           <p className="text-[13px] font-medium text-text-secondary dark:text-white tracking-wide">
-            {copyrightLine(settings, dict.allRightsReserved || 'All rights reserved.')}
+            <LocalizedText
+              en={copyrightLine(settings, dict.allRightsReserved || 'All rights reserved.')}
+              ne={copyrightLine(settings, neDict.allRightsReserved)}
+            />
           </p>
           <div className="flex gap-8 text-[13px] font-medium tracking-wide">
             <Link href="/terms" className="text-text-secondary dark:text-white hover:text-accent dark:hover:text-gray-300 transition-colors duration-300 min-h-[44px] inline-flex items-center">Terms of Service</Link>

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/api-auth';
+import { hasNextAuthSessionCookieHeader } from '@/lib/client-session-cookie';
 import { getClientIp } from '@/lib/client-ip';
 import { rateLimit } from '@/lib/rate-limit';
 import { prisma } from '@/lib/prisma';
@@ -25,13 +26,17 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Invalid post' }, { status: 400 });
   }
 
-  // Resolve the role from the database; the JWT can hold a stale role.
-  const user = await getCurrentUser();
+  const hasSessionCookie = hasNextAuthSessionCookieHeader(request.headers.get('cookie'));
+  // Resolve the role from the database only when a session cookie exists; anonymous readers need zero auth/DB hits.
+  const user = hasSessionCookie ? await getCurrentUser() : null;
   const viewer = user ? { id: user.id, role: user.role } : undefined;
 
   try {
     const comments = await listComments(postId, postType, viewer);
-    return NextResponse.json({ comments });
+    const headers: HeadersInit = hasSessionCookie
+      ? { 'Cache-Control': 'private, no-store' }
+      : { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' };
+    return NextResponse.json({ comments }, { headers });
   } catch (error) {
     console.error('[comments] list failed:', error instanceof Error ? error.message : error);
     return NextResponse.json(

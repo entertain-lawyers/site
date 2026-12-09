@@ -21,10 +21,10 @@ export async function GET(
     const { id } = await params;
     const act = await prisma.actLaw.findUnique({
       where: { id },
-      select: { title: true, documentUrl: true },
+      select: { status: true, title: true, documentUrl: true },
     });
 
-    if (!act?.documentUrl) {
+    if (!act?.documentUrl || (act.status !== undefined && act.status !== 'PUBLISHED')) {
       return new NextResponse('Document not found', { status: 404 });
     }
 
@@ -57,7 +57,7 @@ export async function GET(
       headers: {
         'Content-Type': 'application/pdf',
         'Content-Disposition': `inline; filename="${filename}"`,
-        'Cache-Control': 'private, max-age=300',
+        'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
       },
     });
   } catch (error) {

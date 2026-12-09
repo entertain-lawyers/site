@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { getPublishedNepaliPost } from './validate';
+import { maybeRedirectFromRules } from '@/lib/redirects';
 
 /**
  * Resolve existence before the segment's loading.tsx Suspense boundary renders.
@@ -18,6 +19,7 @@ export default async function NepaliPostLayout({
   const wpPost = await getPublishedNepaliPost(id);
 
   if (!wpPost) {
+    await maybeRedirectFromRules(`/nepali/post/${id}`);
     notFound();
   }
 

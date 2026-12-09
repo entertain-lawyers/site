@@ -5,8 +5,7 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import TopUtilityBar from '@/components/layout/TopUtilityBar';
 import ContentProtection from '@/components/ContentProtection';
-import { getLocale, getDictionary } from '@/lib/i18n';
-import { auth } from '@/lib/auth';
+import { getDictionary } from '@/lib/i18n';
 import { prisma } from '@/lib/prisma';
 import { unstable_cache } from 'next/cache';
 import NextTopLoader from 'nextjs-toploader';
@@ -18,9 +17,11 @@ import { getSiteSettings } from '@/lib/site-settings';
 import AnalyticsTracker from '@/components/AnalyticsTracker';
 import { serializeJsonLd, getSiteUrl } from '@/lib/seo';
 import { SEMESTERS_CACHE_TAG } from '@/lib/cache-tags';
-import { getScriptNonce } from '@/lib/csp';
+import { THEME_INIT_SCRIPT } from '@/lib/theme-script';
 import MotionProvider from '@/components/motion/MotionProvider';
 import { SpeedInsights } from '@vercel/speed-insights/next';
+
+export const revalidate = 3600;
 
 /**
  * Site-wide typography. Restored Mukta as the requested legacy face
@@ -110,19 +111,16 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Independent lookups: run them together instead of one after another.
-  // auth() reads the session cookie, so every route under this layout renders
-  // per request (the navbar needs the session for its account/admin
-  // affordances). Swapping to a client-side session provider is a layout
-  // restructure deliberately not attempted here; the heavy data (settings,
-  // semesters) is served from cache with on-demand revalidation instead.
-  const [locale, dict, session, settings, semesters, nonce] = await Promise.all([
-    getLocale(),
-    getDictionary(),
-    auth(),
+  // All data fetched here is cached across requests (site settings, semesters,
+  // static English dictionary). Auth session for Navbar and /nepali locale
+  // chrome are resolved client-side so public pages stay statically/ISR cached.
+  const [dict, settings, semesters] = await Promise.all([
+    getDictionary('en'),
     getSiteSettings(),
-    getCachedSemesters(),
-    getScriptNonce(),
+    getCachedSemesters().catch((err) => {
+      console.warn('Could not load semesters for navbar; falling back to empty list.', err);
+      return [];
+    }),
   ]);
   const siteUrl = getSiteUrl();
 
@@ -133,29 +131,11 @@ export default async function RootLayout({
     return semesters.findIndex((x) => x.name.trim().toLowerCase() === key) === i;
   });
 
-  // A lightweight script to apply the theme before hydration, preventing FOUC.
-  // It checks localStorage, then defaults to 'light' (as it's the primary brand).
-  const themeInitScript = `
-    (function() {
-      try {
-        var theme = localStorage.getItem('theme');
-        if (theme === 'dark') {
-          document.documentElement.setAttribute('data-theme', 'dark');
-          document.documentElement.classList.add('dark');
-        } else {
-          document.documentElement.setAttribute('data-theme', 'light');
-          document.documentElement.classList.remove('dark');
-        }
-      } catch (e) {}
-    })();
-  `;
-
   return (
-    <html lang={locale} data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <script
-          nonce={nonce}
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: serializeJsonLd({
@@ -217,9 +197,9 @@ export default async function RootLayout({
         <AnalyticsTracker />
         <ContentProtection />
         <MotionProvider>
-          <TopUtilityBar locale={locale} dict={dict} />
+          <TopUtilityBar locale="en" dict={dict} />
           <PublicOnly>
-            <Navbar dict={dict} session={session} semesters={uniqueSemesters} locale={locale} />
+            <Navbar dict={dict} semesters={uniqueSemesters} locale="en" />
           </PublicOnly>
           <main id="main-content" tabIndex={-1} className="flex-grow flex flex-col min-h-0 focus:outline-none">
             {children}

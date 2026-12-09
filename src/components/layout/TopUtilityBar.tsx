@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Locale, Dictionary } from '@/lib/i18n';
+import { Locale, Dictionary, getDictionaryForLocale } from '@/lib/i18n-dict';
 import { formatBSDate } from '@/lib/nepali-date';
 import { Sun, Moon, Globe, Clock, Loader2 } from 'lucide-react';
 import { SwapFade } from '@/components/motion/primitives';
@@ -12,26 +13,27 @@ interface TopUtilityBarProps {
   dict: Dictionary;
 }
 
+const emptySubscribe = () => () => {};
+
 export default function TopUtilityBar({ locale, dict }: TopUtilityBarProps) {
   const pathname = usePathname();
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
-  // Hide on /admin routes where the admin panel has its own navigation/theme controls
-  if (pathname?.startsWith('/admin')) {
-    return null;
-  }
+  const effectiveLocale: Locale = pathname?.startsWith('/nepali') ? 'ne' : locale;
+  const effectiveDict = effectiveLocale === locale ? dict : getDictionaryForLocale(effectiveLocale);
 
   const [dateStr, setDateStr] = useState('');
-  const [isPending, setIsPending] = useState(false); // Kept to avoid unused var errors, though not needed for navigation now
+  const [pendingFromPath, setPendingFromPath] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [mounted, setMounted] = useState(false);
-  const isNepaliMode = locale === 'ne';
+  const isNepaliMode = effectiveLocale === 'ne';
+  const isPending = pendingFromPath !== null && pendingFromPath === (pathname ?? '/');
 
   useEffect(() => {
-    setMounted(true);
+    document.documentElement.lang = effectiveLocale;
+
     // Determine initial theme from HTML attribute set by the layout script
     const currentTheme = document.documentElement.getAttribute('data-theme') as 'light' | 'dark';
     if (currentTheme) {
-      setTheme(currentTheme);
       document.documentElement.classList.toggle('dark', currentTheme === 'dark');
     }
 
@@ -46,8 +48,8 @@ export default function TopUtilityBar({ locale, dict }: TopUtilityBarProps) {
       };
       const timeStr = nepalTimeDate.toLocaleTimeString('en-US', timeOptions) + ' (NPT)';
 
-      if (locale === 'ne') {
-        setDateStr(`${dict.dateLabel || 'मिति'}: ${formatBSDate(nepalTimeDate)} • ${timeStr}`);
+      if (effectiveLocale === 'ne') {
+        setDateStr(`${effectiveDict.dateLabel || 'मिति'}: ${formatBSDate(nepalTimeDate)} • ${timeStr}`);
       } else {
         const formattedEnDate = new Intl.DateTimeFormat('en-US', {
           timeZone: 'Asia/Kathmandu',
@@ -60,13 +62,24 @@ export default function TopUtilityBar({ locale, dict }: TopUtilityBarProps) {
       }
     };
 
-    updateDateTime();
+    const initTimer = window.setTimeout(() => {
+      if (currentTheme) setTheme(currentTheme);
+      updateDateTime();
+    }, 0);
     const interval = setInterval(updateDateTime, 60000); // Update every minute
-    return () => clearInterval(interval);
-  }, [locale, dict?.dateLabel]);
+    return () => {
+      window.clearTimeout(initTimer);
+      clearInterval(interval);
+    };
+  }, [effectiveLocale, effectiveDict?.dateLabel]);
+
+  // Hide on /admin routes where the admin panel has its own navigation/theme controls
+  if (pathname?.startsWith('/admin')) {
+    return null;
+  }
 
   const handleLanguageToggle = () => {
-    setIsPending(true);
+    setPendingFromPath(pathname ?? '/');
   };
 
   const toggleTheme = () => {
@@ -118,10 +131,8 @@ export default function TopUtilityBar({ locale, dict }: TopUtilityBarProps) {
             <span className="font-bold hidden sm:inline">{theme === 'light' ? 'Dark' : 'Light'}</span>
           </button>
 
-          {/* Divider removed */}
-
           {/* Language Switch */}
-          <a
+          <Link
             href={isNepaliMode ? '/' : '/nepali'}
             onClick={handleLanguageToggle}
             className={`flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-full bg-white text-navy-dark dark:bg-zinc-900 dark:text-zinc-200 dark:border dark:border-white/10 hover:bg-red-700 hover:text-white dark:hover:bg-red-700 dark:hover:border-red-700 dark:hover:text-white transition-all duration-300 focus:outline-none shadow-sm ${isPending ? 'opacity-80' : ''}`}
@@ -133,7 +144,7 @@ export default function TopUtilityBar({ locale, dict }: TopUtilityBarProps) {
               <Globe className="w-3.5 h-3.5" />
             )}
             <span className="font-bold">{isPending ? 'SWITCHING...' : (isNepaliMode ? 'ENGLISH' : 'NEPALI')}</span>
-          </a>
+          </Link>
 
         </div>
       </div>

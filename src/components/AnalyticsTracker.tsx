@@ -17,28 +17,41 @@ export default function AnalyticsTracker() {
 
   useEffect(() => {
     if (!pathname || pathname.startsWith('/admin')) return;
-    // Neutral panels (login, dashboard) are still public pages — count them.
+    // Skip automated browsers/crawlers so synthetic checks do not inflate DB/compute load.
+    if (typeof navigator !== 'undefined' && navigator.webdriver) return;
 
+    const key = `av:${pathname}`;
     try {
-      const key = `av:${pathname}`;
       if (sessionStorage.getItem(key)) return;
-      sessionStorage.setItem(key, '1');
     } catch {
-      // Storage unavailable (private mode quirks) → still count this view.
+      // Storage unavailable (private mode quirks) → still count after settle delay.
     }
 
-    try {
-      fetch('/api/analytics/view', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'PAGE_VIEW', url: pathname }),
-        keepalive: true,
-      }).catch(() => {
-        // Telemetry must never disturb the visitor.
-      });
-    } catch {
-      // ignore
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, '1');
+      } catch {
+        // ignore storage quirks
+      }
+
+      try {
+        fetch('/api/analytics/view', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'PAGE_VIEW', url: pathname }),
+          keepalive: true,
+        }).catch(() => {
+          // Telemetry must never disturb the visitor.
+        });
+      } catch {
+        // ignore
+      }
+    }, 1500);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [pathname]);
 
   return null;

@@ -3,6 +3,19 @@ import { notFound } from 'next/navigation';
 import { Render } from '@measured/puck/rsc';
 import { builderConfig } from '@/lib/puck/config';
 import type { Data } from '@measured/puck';
+import { maybeRedirectFromRules } from '@/lib/redirects';
+
+export async function generateStaticParams() {
+  try {
+    const pages = await prisma.builderPage.findMany({
+      where: { status: 'PUBLISHED' },
+      select: { slug: true },
+    });
+    return pages.map((page) => ({ slug: page.slug }));
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Public renderer for drag & drop pages built in /admin/pages.
@@ -22,7 +35,10 @@ export default async function PublicBuilderPage({ params }: { params: Promise<{ 
   const slug = (await params).slug;
   const page = await prisma.builderPage.findUnique({ where: { slug } });
   const published = page && page.status === 'PUBLISHED';
-  if (!published || !page) notFound();
+  if (!published || !page) {
+    await maybeRedirectFromRules(`/p/${slug}`);
+    notFound();
+  }
 
   return (
     <div className="pb-16">
@@ -31,4 +47,4 @@ export default async function PublicBuilderPage({ params }: { params: Promise<{ 
   );
 }
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 3600;

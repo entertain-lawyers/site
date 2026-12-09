@@ -6,6 +6,8 @@ import { CheckCircle2, HelpCircle } from 'lucide-react';
 import { unstable_cache } from 'next/cache';
 import { Reveal } from '@/components/motion/primitives';
 
+export const revalidate = 3600;
+
 export async function generateMetadata() {
   const dict = await getDictionary();
   return {

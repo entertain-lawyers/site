@@ -177,6 +177,7 @@ export default function MobileStudyOutlineDrawer({
                             <Link
                               key={resource.id}
                               href={`/read/${resource.id}`}
+                              prefetch={false}
                               onClick={() => setIsOpen(false)}
                               className={`flex items-center gap-2.5 px-3.5 py-2.5 min-h-[44px] text-xs transition-colors ${
                                 isCurrent

@@ -6,6 +6,20 @@ import { ChevronLeft, ShieldCheck } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import ConsultationForm from '@/components/consultation/ConsultationForm';
 
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  try {
+    const lawyers = await prisma.consultationLawyer.findMany({
+      where: { isAvailable: true },
+      select: { slug: true },
+    });
+    return lawyers.filter((l) => Boolean(l.slug)).map((l) => ({ slug: l.slug }));
+  } catch {
+    return [];
+  }
+}
+
 interface LawyerBookingPageProps {
   params: Promise<{ slug: string }>;
 }

@@ -3,6 +3,20 @@ import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import LawyerProfileView from '@/components/consultation/LawyerProfileView';
 
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  try {
+    const lawyers = await prisma.consultationLawyer.findMany({
+      where: { isAvailable: true },
+      select: { slug: true },
+    });
+    return lawyers.filter((l) => Boolean(l.slug)).map((l) => ({ slug: l.slug }));
+  } catch {
+    return [];
+  }
+}
+
 interface LawyerPageProps {
   params: Promise<{ slug: string }>;
 }
