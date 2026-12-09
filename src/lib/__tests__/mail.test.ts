@@ -114,3 +114,55 @@ describe('email verification email', () => {
     expect(reset.html).toContain('password reset code expires in 5 minutes');
   });
 });
+
+describe('mail transport fallbacks', () => {
+  const mutableEnv = process.env as Record<string, string | undefined>;
+  const savedEnv = { ...process.env };
+
+  afterEach(() => {
+    for (const key of ['NODE_ENV', 'ENABLE_LOCAL_EMAIL_LOG', 'RESEND_API_KEY', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM']) {
+      if (savedEnv[key] === undefined) {
+        delete mutableEnv[key];
+      } else {
+        mutableEnv[key] = savedEnv[key];
+      }
+    }
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('sends via Resend HTTPS API when RESEND_API_KEY is configured and SMTP is absent', async () => {
+    mutableEnv.NODE_ENV = 'production';
+    mutableEnv.RESEND_API_KEY = 're_test_1234567890';
+    mutableEnv.SMTP_FROM = 'support@entertainlawyers.com';
+
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 'email_123' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { sendPasswordResetOTP } = await import('@/lib/mail');
+    await sendPasswordResetOTP('lawyer@example.com', '123456');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.resend.com/emails');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      from: '"Entertain Lawyers" <support@entertainlawyers.com>',
+      to: ['lawyer@example.com'],
+      subject: 'Reset your password — Entertain Lawyers',
+    });
+  });
+
+  it('throws clear UserFacingError on critical emails in production when no transport is configured', async () => {
+    mutableEnv.NODE_ENV = 'production';
+    delete mutableEnv.RESEND_API_KEY;
+    delete mutableEnv.ENABLE_LOCAL_EMAIL_LOG;
+    delete mutableEnv.SMTP_PASS;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const { sendPasswordResetOTP } = await import('@/lib/mail');
+    await expect(sendPasswordResetOTP('lawyer@example.com', '123456')).rejects.toThrow(
+      'Email delivery is not configured. Please contact the administrator.'
+    );
+  });
+});

@@ -749,5 +749,37 @@ describe('Production-Ready Email OTP Forgot Password System', () => {
       expect(mockVerificationToken.create).not.toHaveBeenCalled();
       expect(sendVerificationOTP).not.toHaveBeenCalled();
     });
+
+    it('cleans up created reset and verification tokens when email delivery throws', async () => {
+      mockUser.findUnique.mockResolvedValue({
+        id: 'user-uuid-mail-fail',
+        email: 'retry@example.com',
+        passwordHash: '$2b$12$Hash',
+        isEmailVerified: false,
+        emailVerified: null,
+      });
+      mockPasswordResetToken.findFirst.mockResolvedValue(null);
+      mockPasswordResetToken.updateMany.mockResolvedValue({ count: 0 });
+      mockPasswordResetToken.create.mockResolvedValue({ id: 'token-fail-1' });
+      mockPasswordResetToken.deleteMany.mockResolvedValue({ count: 1 });
+      (sendPasswordResetOTP as any).mockRejectedValueOnce(new Error('SMTP offline'));
+
+      const resetRes = await requestPasswordReset({ email: 'retry@example.com' });
+      expect(resetRes.success).toBe(false);
+      expect(mockPasswordResetToken.deleteMany).toHaveBeenCalledWith({
+        where: { id: 'token-fail-1' },
+      });
+
+      mockVerificationToken.findFirst.mockResolvedValue(null);
+      mockVerificationToken.deleteMany.mockResolvedValue({ count: 0 });
+      mockVerificationToken.create.mockResolvedValue({ id: 'vt-fail-1' });
+      (sendVerificationOTP as any).mockRejectedValueOnce(new Error('SMTP offline'));
+
+      const resendRes = await resendVerificationEmail({ email: 'retry@example.com' });
+      expect(resendRes.success).toBe(false);
+      expect(mockVerificationToken.deleteMany).toHaveBeenCalledWith({
+        where: { identifier: 'retry@example.com', type: 'VERIFY_EMAIL' },
+      });
+    });
   });
 });

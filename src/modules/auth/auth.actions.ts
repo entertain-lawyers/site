@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { randomInt, randomBytes } from "crypto";
 import { z } from "zod";
-import { normalizeEmail, NO_ACCOUNT_MESSAGE } from "@/lib/auth-utils";
+import { normalizeEmail, NO_ACCOUNT_MESSAGE, OAUTH_ONLY_ACCOUNT_MESSAGE } from "@/lib/auth-utils";
 import { sendVerificationOTP, sendPasswordResetOTP } from "@/lib/mail";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -32,6 +32,19 @@ async function issueOtp(identifier: string, type: OtpType): Promise<string> {
   });
 
   return token;
+}
+
+/** Issue and send a verification OTP, removing the token if email delivery fails. */
+async function issueAndSendVerificationOtp(identifier: string): Promise<void> {
+  const token = await issueOtp(identifier, "VERIFY_EMAIL");
+  try {
+    await sendVerificationOTP(identifier, token);
+  } catch (err) {
+    await prisma.verificationToken
+      .deleteMany({ where: { identifier, type: "VERIFY_EMAIL" } })
+      .catch(() => {});
+    throw err;
+  }
 }
 
 /**
@@ -105,8 +118,7 @@ export const register = createSafeAction(
       // account whose password the attacker chose. The email owner can still
       // recover access through the reset flow.
       if (!existingUser.isEmailVerified && !existingUser.emailVerified) {
-        const token = await issueOtp(existingUser.email, "VERIFY_EMAIL");
-        await sendVerificationOTP(existingUser.email, token);
+        await issueAndSendVerificationOtp(existingUser.email);
       }
       return { message: "Verification email sent" };
     }
@@ -123,8 +135,7 @@ export const register = createSafeAction(
       select: { id: true, email: true },
     });
 
-    const token = await issueOtp(user.email, "VERIFY_EMAIL");
-    await sendVerificationOTP(user.email, token);
+    await issueAndSendVerificationOtp(user.email);
 
     return { message: "Verification email sent" };
   },
@@ -173,8 +184,7 @@ export const resendVerificationEmail = createSafeAction(
         }
       }
 
-      const token = await issueOtp(normalizedEmail, "VERIFY_EMAIL");
-      await sendVerificationOTP(normalizedEmail, token);
+      await issueAndSendVerificationOtp(normalizedEmail);
     }
 
     return { success: true, message: "Verification email sent" };
@@ -283,9 +293,7 @@ export const requestPasswordReset = createSafeAction(
       // OAuth-only account: there is no local password to reset, so do not
       // issue a code that would silently create one from an unauthenticated
       // request.
-      throw new UserFacingError(
-        "This email address is registered with Google sign-in. Please sign in using the Continue with Google button."
-      );
+      throw new UserFacingError(OAUTH_ONLY_ACCOUNT_MESSAGE);
     }
 
     // Check resend cooldown (60 seconds)
@@ -315,7 +323,7 @@ export const requestPasswordReset = createSafeAction(
     const expiresAt = new Date(Date.now() + OTP_RESET_TTL_MS);
     const resendAvailableAt = new Date(Date.now() + OTP_RESEND_COOLDOWN_MS);
 
-    await prisma.passwordResetToken.create({
+    const createdToken = await prisma.passwordResetToken.create({
       data: {
         userId: user.id,
         hashedOtp,
@@ -325,7 +333,17 @@ export const requestPasswordReset = createSafeAction(
       },
     });
 
-    await sendPasswordResetOTP(normalizedEmail, rawOtp);
+    try {
+      await sendPasswordResetOTP(normalizedEmail, rawOtp);
+    } catch (err) {
+      // Never leave an undelivered OTP row triggering a false 60s resend cooldown.
+      if (createdToken?.id) {
+        await prisma.passwordResetToken
+          .deleteMany({ where: { id: createdToken.id } })
+          .catch(() => {});
+      }
+      throw err;
+    }
 
     return {
       success: true,

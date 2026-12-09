@@ -1,38 +1,112 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { UserFacingError } from '@/lib/safe-action';
+import { EMAIL_DELIVERY_NOT_CONFIGURED_MESSAGE } from '@/lib/auth-utils';
 
-// In a real production app, you would use actual SMTP credentials from your .env
-// e.g., process.env.SMTP_HOST, process.env.SMTP_USER, etc.
-// For now, if no credentials are provided, we will just log the email to the console.
+let cachedTransportKey: string | null = null;
+let cachedTransporter: Transporter | null = null;
 
-const isConfigured = !!(process.env.SMTP_HOST && process.env.SMTP_PORT && process.env.SMTP_USER && process.env.SMTP_PASS);
-
-// Surface partial SMTP configuration: with host/user set but no password the
-// transport would fail at AUTH time with a cryptic error instead of a clear one.
-if (process.env.SMTP_HOST && process.env.SMTP_PORT && process.env.SMTP_USER && !process.env.SMTP_PASS) {
-  console.error('[mail] SMTP_PASS is missing; outgoing email is disabled.', {
-    hasHost: true,
-    hasPort: true,
-    hasUser: true,
-  });
+function cleanEnv(value: string | undefined): string {
+  return value ? value.trim() : '';
 }
 
-const transporter = isConfigured
-  ? nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT),
-      secure: process.env.SMTP_SECURE === 'true',
+function getFromHeader(): string {
+  const explicitFrom = cleanEnv(process.env.SMTP_FROM) || cleanEnv(process.env.EMAIL_FROM);
+  const smtpUser = cleanEnv(process.env.SMTP_USER);
+  const address = explicitFrom || (smtpUser.includes('@') ? smtpUser : '') || 'noreply@entertainlawyers.com';
+  return address.includes('<') ? address : `"Entertain Lawyers" <${address}>`;
+}
+
+function getOrCreateSmtpTransporter(): Transporter | null {
+  const smtpUrl = cleanEnv(process.env.SMTP_URL) || cleanEnv(process.env.EMAIL_SERVER);
+  if (smtpUrl) {
+    if (cachedTransportKey !== `url:${smtpUrl}` || !cachedTransporter) {
+      cachedTransportKey = `url:${smtpUrl}`;
+      cachedTransporter = nodemailer.createTransport(smtpUrl, {
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 20_000,
+      });
+    }
+    return cachedTransporter;
+  }
+
+  const host = cleanEnv(process.env.SMTP_HOST);
+  const user = cleanEnv(process.env.SMTP_USER);
+  const pass = cleanEnv(process.env.SMTP_PASS);
+  const rawPort = cleanEnv(process.env.SMTP_PORT);
+  const rawSecure = cleanEnv(process.env.SMTP_SECURE);
+
+  if (host && user && !pass) {
+    console.error('[mail] SMTP_PASS is missing; SMTP outgoing email is disabled.', {
+      hasHost: true,
+      hasPort: Boolean(rawPort),
+      hasUser: true,
+    });
+    return null;
+  }
+
+  if (!host || !user || !pass) {
+    return null;
+  }
+
+  const port = Number(rawPort) || (rawSecure === 'true' ? 465 : 587);
+  const secure = rawSecure ? rawSecure === 'true' : port === 465;
+  const cacheKey = `${host}|${port}|${secure}|${user}|${pass.length}`;
+
+  if (cachedTransportKey !== cacheKey || !cachedTransporter) {
+    cachedTransportKey = cacheKey;
+    cachedTransporter = nodemailer.createTransport({
+      host,
+      port,
+      secure,
       // Nodemailer waits up to two minutes by default. Callers await delivery
       // inside a request, so an unreachable SMTP host must fail fast instead.
       connectionTimeout: 10_000,
       greetingTimeout: 10_000,
       socketTimeout: 20_000,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    })
-  : null;
+      auth: { user, pass },
+    });
+  }
+
+  return cachedTransporter;
+}
+
+async function sendViaResend({
+  apiKey,
+  from,
+  to,
+  subject,
+  html,
+  text,
+}: {
+  apiKey: string;
+  from: string;
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+}) {
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from,
+      to: [to],
+      subject,
+      html,
+      ...(text ? { text } : {}),
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+
+  if (!response.ok) {
+    console.error('[mail] Resend delivery failed.', { status: response.status, subject });
+    throw new Error(`Resend HTTP ${response.status}`);
+  }
+}
 
 /** Escapes text interpolated into email HTML (names and messages are user input). */
 export function escapeHtml(value: string): string {
@@ -59,23 +133,36 @@ export async function sendEmail({
   /** Auth mail (OTP/reset) must fail loudly instead of silently succeeding. */
   critical?: boolean;
 }) {
-  if (isConfigured && transporter) {
+  const from = getFromHeader();
+  const transporter = getOrCreateSmtpTransporter();
+  const resendApiKey = cleanEnv(process.env.RESEND_API_KEY);
+
+  if (transporter) {
     try {
       await transporter.sendMail({
-        from: `"Entertain Lawyers" <${process.env.SMTP_FROM || 'noreply@entertainlawyers.com'}>`,
+        from,
         to,
         subject,
         html,
         ...(text ? { text } : {}),
       });
+      return;
     } catch (err) {
-      // Log only the failure class (error code/name and subject) — never the
-      // recipient, message body, credentials or SMTP conversation.
       const code = (err as { code?: string; name?: string })?.code || (err as { name?: string })?.name || 'unknown';
       console.error('[mail] SMTP send failed.', { code, subject });
-      throw err;
+      if (!resendApiKey) {
+        throw err;
+      }
+      // Fall through to Resend HTTPS API if configured as backup.
     }
-  } else if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_LOCAL_EMAIL_LOG === 'true') {
+  }
+
+  if (resendApiKey) {
+    await sendViaResend({ apiKey: resendApiKey, from, to, subject, html, text });
+    return;
+  }
+
+  if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_LOCAL_EMAIL_LOG === 'true') {
     // Development fallback: print the message so local sign-up and password
     // reset flows can be tested without an SMTP server.
     console.log('\n=================== EMAIL SENT ===================');
@@ -83,16 +170,17 @@ export async function sendEmail({
     console.log(`SUBJECT: ${subject}`);
     console.log(`CONTENT: \n${html.replace(/<[^>]+>/g, '')}`); // Strip HTML tags for console readability
     console.log('==================================================\n');
-  } else {
-    // Never log recipients, OTPs, or message bodies in production. Logging the
-    // subject is enough to notice that mail is misconfigured without leaking
-    // credentials or personal data into the platform logs.
-    console.error('[mail] SMTP is not configured; email was not sent.', { subject });
-    if (critical) {
-      // Verification/reset cannot work without mail. Returning success here
-      // tells the user a code was sent when none was, and locks them out.
-      throw new UserFacingError('Email delivery is not configured. Please contact the administrator.');
-    }
+    return;
+  }
+
+  // Never log recipients, OTPs, or message bodies in production. Logging the
+  // subject is enough to notice that mail is misconfigured without leaking
+  // credentials or personal data into the platform logs.
+  console.error('[mail] Email delivery is not configured; email was not sent.', { subject });
+  if (critical) {
+    // Verification/reset cannot work without mail. Returning success here
+    // tells the user a code was sent when none was, and locks them out.
+    throw new UserFacingError(EMAIL_DELIVERY_NOT_CONFIGURED_MESSAGE);
   }
 }
 
