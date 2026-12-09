@@ -6,7 +6,7 @@ export const metadata = { title: 'Add Team Member | Admin' };
 
 export default async function NewTeamMemberPage() {
   const session = await auth();
-  if (!session?.user?.id || (session.user.role !== 'ADMIN' && session.user.role !== 'EDITOR')) {
+  if (!session?.user?.id || session.user.role !== 'ADMIN') {
     redirect('/');
   }
 

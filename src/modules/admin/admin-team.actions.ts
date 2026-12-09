@@ -92,7 +92,7 @@ const deleteTeamMemberSchema = z.object({
 });
 
 export const createTeamMemberAction = createSafeAction(async (data: z.infer<typeof teamMemberSchema>, session) => {
-  if (session.role !== Role.ADMIN && session.role !== Role.EDITOR) {
+  if (session.role !== Role.ADMIN) {
     throw new Error('Unauthorized');
   }
 
@@ -124,7 +124,7 @@ export const createTeamMemberAction = createSafeAction(async (data: z.infer<type
 });
 
 export const updateTeamMemberAction = createSafeAction(async (data: z.infer<typeof teamMemberUpdateSchema>, session) => {
-  if (session.role !== Role.ADMIN && session.role !== Role.EDITOR) {
+  if (session.role !== Role.ADMIN) {
     throw new Error('Unauthorized');
   }
 

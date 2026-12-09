@@ -68,7 +68,7 @@ export default function AdminSidebar({
     { name: 'FAQs', href: '/admin/faqs', icon: FileText, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Gallery', href: '/admin/gallery', icon: Images, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Publications', href: '/admin/publications', icon: BookOpen, roles: ['ADMIN', 'EDITOR'] },
-    { name: 'Team', href: '/admin/team', icon: Users, roles: ['ADMIN', 'EDITOR'] },
+    { name: 'Team', href: '/admin/team', icon: Users, roles: ['ADMIN'] },
     { name: 'Resources', href: '/admin/study/resources', icon: FileText, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Law Notes', href: '/admin/study/resources?type=LAW_NOTE', icon: BookOpen, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Case Laws', href: '/admin/study/resources?type=CASE_LAW', icon: Scale, roles: ['ADMIN', 'EDITOR'] },

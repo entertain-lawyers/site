@@ -11,7 +11,7 @@ export const metadata = { title: 'Manage Team | Admin' };
 
 export default async function AdminTeamPage() {
   const session = await auth();
-  if (!session?.user?.id || (session.user.role !== 'ADMIN' && session.user.role !== 'EDITOR')) {
+  if (!session?.user?.id || session.user.role !== 'ADMIN') {
     redirect('/');
   }
 

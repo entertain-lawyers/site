@@ -268,6 +268,7 @@ describe('Editor Law Notes & Comprehensive RBAC Verification', () => {
       expect(editorHtml).not.toContain('Protection Center');
       expect(editorHtml).not.toContain('Audit Logs');
       expect(editorHtml).not.toContain('Users &amp; Roles');
+      expect(editorHtml).not.toContain('href="/admin/team"');
 
       const adminHtml = renderToStaticMarkup(<AdminSidebar userRole="ADMIN" />);
       expect(adminHtml).toContain('Law Notes');
@@ -276,6 +277,7 @@ describe('Editor Law Notes & Comprehensive RBAC Verification', () => {
       expect(adminHtml).toContain('Protection Center');
       expect(adminHtml).toContain('Audit Logs');
       expect(adminHtml).toContain('Users &amp; Roles');
+      expect(adminHtml).toContain('href="/admin/team"');
     });
   });
 
@@ -296,7 +298,7 @@ describe('Editor Law Notes & Comprehensive RBAC Verification', () => {
       await expect(AdminTeamPage()).rejects.toThrow('REDIRECT:/');
     });
 
-    it('allows EDITOR and ADMIN to access /admin/ai, /admin/lawyers, and /admin/team', async () => {
+    it('allows EDITOR to access /admin/ai and /admin/lawyers, and restricts /admin/team to ADMIN only', async () => {
       mockSessionUser = { id: 'editor-1', role: Role.EDITOR };
       mockPrisma.consultationLawyer.findMany.mockResolvedValue([]);
       mockPrisma.teamMember.findMany.mockResolvedValue([]);
@@ -307,6 +309,9 @@ describe('Editor Law Notes & Comprehensive RBAC Verification', () => {
       const lawyersPage = await AdminLawyersPage();
       expect(lawyersPage).toBeDefined();
 
+      await expect(AdminTeamPage()).rejects.toThrow('REDIRECT:/');
+
+      mockSessionUser = { id: 'admin-1', role: Role.ADMIN };
       const teamPage = await AdminTeamPage();
       expect(teamPage).toBeDefined();
     });
