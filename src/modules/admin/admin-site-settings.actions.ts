@@ -13,6 +13,7 @@ import {
 import {
   SITE_SETTINGS_CACHE_TAG,
   HOMEPAGE_CONFIG_CACHE_TAG,
+  REDIRECTS_CACHE_TAG,
 } from '@/lib/cache-tags';
 import {
   normalizePath,
@@ -177,7 +178,9 @@ export const createRedirectAction = createSafeAction(
       },
     });
 
+    revalidateTag(REDIRECTS_CACHE_TAG, { expire: 0 });
     revalidatePath('/admin/redirects');
+    revalidatePath(source);
     return { id: redirect.id };
   },
   { requireAdmin: true }
@@ -226,7 +229,10 @@ export const updateRedirectAction = createSafeAction(
       },
     });
 
+    revalidateTag(REDIRECTS_CACHE_TAG, { expire: 0 });
     revalidatePath('/admin/redirects');
+    revalidatePath(source);
+    if (existing.source !== source) revalidatePath(existing.source);
     return { success: true };
   },
   { requireAdmin: true }
@@ -252,7 +258,9 @@ export const deleteRedirectAction = createSafeAction(
       },
     });
 
+    revalidateTag(REDIRECTS_CACHE_TAG, { expire: 0 });
     revalidatePath('/admin/redirects');
+    revalidatePath(existing.source);
     return { success: true };
   },
   { requireAdmin: true }
@@ -279,7 +287,9 @@ export const toggleRedirectAction = createSafeAction(
       },
     });
 
+    revalidateTag(REDIRECTS_CACHE_TAG, { expire: 0 });
     revalidatePath('/admin/redirects');
+    revalidatePath(existing.source);
     return { isActive };
   },
   { requireAdmin: true }

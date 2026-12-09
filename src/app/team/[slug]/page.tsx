@@ -8,6 +8,21 @@ import { Metadata } from 'next';
 import { cache } from 'react';
 import { parseSocialLinks } from '@/lib/social-links';
 import { DirectConnectButton } from '@/components/team/SocialPlatformIcon';
+import { maybeRedirectFromRules } from '@/lib/redirects';
+
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  try {
+    const members = await prisma.teamMember.findMany({
+      where: { isPublished: true },
+      select: { slug: true },
+    });
+    return members.map((member) => ({ slug: member.slug }));
+  } catch {
+    return [];
+  }
+}
 
 const getCachedTeamMember = cache(async (slug: string) => {
   try {
@@ -27,7 +42,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const { member } = await getCachedTeamMember(slug);
 
-  if (!member || !member.isPublished) notFound();
+  if (!member || !member.isPublished) {
+    await maybeRedirectFromRules(`/team/${slug}`);
+    notFound();
+  }
 
   return {
     title: `${member.name} - ${member.designation}`,
@@ -79,7 +97,10 @@ export default async function TeamProfilePage({ params }: { params: Promise<{ sl
     );
   }
 
-  if (!member || !member.isPublished) return notFound();
+  if (!member || !member.isPublished) {
+    await maybeRedirectFromRules(`/team/${slug}`);
+    return notFound();
+  }
 
   const additionalLinks = parseSocialLinks(member.websiteUrl);
 

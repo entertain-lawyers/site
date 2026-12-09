@@ -238,6 +238,7 @@ export default function StudyCurriculumSidebar({
             {nextItem && (
               <Link
                 href={`/read/${nextItem.resource.id}`}
+                prefetch={false}
                 className="group flex items-center justify-between gap-2 rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-accent-hover transition-all"
                 title={`Next: ${nextItem.resource.title}`}
               >
@@ -256,6 +257,7 @@ export default function StudyCurriculumSidebar({
             {prevItem && (
               <Link
                 href={`/read/${prevItem.resource.id}`}
+                prefetch={false}
                 className="group flex items-center gap-1 px-1 text-[10px] text-text-muted hover:text-accent transition-colors"
                 title={`Previous: ${prevItem.resource.title}`}
               >
@@ -298,6 +300,7 @@ export default function StudyCurriculumSidebar({
                 <div key={unit.id} className="space-y-1">
                   <Link
                     href={href}
+                    prefetch={false}
                     aria-current={hasCurrent ? 'page' : undefined}
                     title={unitLabel}
                     className={`group flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-all ${
@@ -366,6 +369,7 @@ export default function StudyCurriculumSidebar({
                           <Link
                             key={res.id}
                             href={`/read/${res.id}`}
+                            prefetch={false}
                             title={res.title}
                             className={`group/item flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-all ${
                               isCurrentRes
@@ -394,6 +398,7 @@ export default function StudyCurriculumSidebar({
         <div className="mt-2.5 pt-2 border-t border-border/60 shrink-0">
           <Link
             href="/study"
+            prefetch={false}
             className="block text-center rounded-lg border border-border bg-surface-alt/40 py-1.5 px-2 text-[11px] font-bold text-navy dark:text-white hover:border-accent hover:text-accent transition-colors"
           >
             All Subjects &amp; Syllabus &rarr;

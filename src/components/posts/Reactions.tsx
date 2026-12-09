@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
-import { m, AnimatePresence } from 'motion/react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { m } from 'motion/react';
 import type { ReactionCounts, ReactionType } from '@/lib/reactions';
 
 interface ReactionsProps {
@@ -23,14 +23,29 @@ const REACTION_CONFIG: Array<{
   { type: 'angry', label: 'Angry', emoji: '😡' },
 ];
 
+const ANON_STORAGE_KEY = 'el_reaction_anon_id';
+
+function getExistingAnonId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem(ANON_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 function getOrCreateAnonId(): string {
   if (typeof window === 'undefined') return '';
-  let id = localStorage.getItem('el_reaction_anon_id');
-  if (!id) {
-    id = 'anon_' + Math.random().toString(36).substring(2, 12) + Date.now().toString(36);
-    localStorage.setItem('el_reaction_anon_id', id);
+  try {
+    let id = localStorage.getItem(ANON_STORAGE_KEY);
+    if (!id) {
+      id = 'anon_' + Math.random().toString(36).substring(2, 12) + Date.now().toString(36);
+      localStorage.setItem(ANON_STORAGE_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'anon_' + Math.random().toString(36).substring(2, 12) + Date.now().toString(36);
   }
-  return id;
 }
 
 export default function Reactions({
@@ -47,17 +62,28 @@ export default function Reactions({
     angry: 0,
   });
   const [userReaction, setUserReaction] = useState<ReactionType | null>(null);
-  const [loading, setLoading] = useState(true);
   const [activeAnim, setActiveAnim] = useState<ReactionType | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    let started = false;
+
     const load = async () => {
+      if (started) return;
+      started = true;
       try {
-        const anonId = getOrCreateAnonId();
-        const res = await fetch(
-          `/api/reactions?postId=${encodeURIComponent(postId)}&type=${encodeURIComponent(postType)}&anonId=${encodeURIComponent(anonId)}`
-        );
+        const anonId = getExistingAnonId();
+        const params = new URLSearchParams({
+          postId,
+          type: postType,
+        });
+        if (anonId) {
+          params.set('anonId', anonId);
+        }
+        const res = await fetch(`/api/reactions?${params.toString()}`, {
+          cache: anonId ? 'no-store' : 'default',
+        });
         if (res.ok) {
           const data = await res.json();
           if (!cancelled && data.counts) {
@@ -67,13 +93,30 @@ export default function Reactions({
         }
       } catch (err) {
         console.error('[Reactions] failed to load:', err);
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     };
-    load();
+
+    if (typeof IntersectionObserver === 'undefined' || !containerRef.current) {
+      void load();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          void load();
+        }
+      },
+      { rootMargin: '300px 0px' }
+    );
+    observer.observe(containerRef.current);
+
     return () => {
       cancelled = true;
+      observer.disconnect();
     };
   }, [postId, postType]);
 
@@ -139,7 +182,7 @@ export default function Reactions({
   );
 
   return (
-    <div className="my-10 py-8 px-4 border-y border-border/80 bg-surface/40 dark:bg-zinc-900/40 rounded-2xl text-center">
+    <div ref={containerRef} className="my-10 py-8 px-4 border-y border-border/80 bg-surface/40 dark:bg-zinc-900/40 rounded-2xl text-center">
       <h3 className="text-lg sm:text-xl font-bold text-navy dark:text-white mb-6 tracking-tight">
         {title}
       </h3>

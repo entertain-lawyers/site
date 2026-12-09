@@ -39,6 +39,7 @@ export const createGalleryAction = createSafeAction(async (args: z.infer<typeof 
 
   revalidatePath('/admin/gallery');
   revalidatePath('/gallery');
+  revalidatePath(`/gallery/${gallery.id}`);
   return { id: gallery.id };
 });
 
@@ -63,6 +64,7 @@ export const updateGalleryAction = createSafeAction(async (args: z.infer<typeof 
 
   revalidatePath('/admin/gallery');
   revalidatePath('/gallery');
+  revalidatePath(`/gallery/${gallery.id}`);
   return { success: true };
 });
 
@@ -94,6 +96,7 @@ export const deleteGalleryAction = createSafeAction(async (args: z.infer<typeof 
 
   revalidatePath('/admin/gallery');
   revalidatePath('/gallery');
+  revalidatePath(`/gallery/${existing.id}`);
   return { success: true };
 });
 
@@ -129,6 +132,7 @@ export const addGalleryImageAction = createSafeAction(async (args: z.infer<typeo
 
   revalidatePath(`/admin/gallery/${input.galleryId}/edit`);
   revalidatePath('/gallery');
+  revalidatePath(`/gallery/${input.galleryId}`);
   return { success: true };
 });
 
@@ -164,6 +168,7 @@ export const reorderGalleryImageAction = createSafeAction(async (args: z.infer<t
 
   revalidatePath(`/admin/gallery/${img.galleryId}/edit`);
   revalidatePath('/gallery');
+  revalidatePath(`/gallery/${img.galleryId}`);
   return { success: true };
 });
 
@@ -187,5 +192,6 @@ export const deleteGalleryImageAction = createSafeAction(async (args: z.infer<ty
 
   revalidatePath(`/admin/gallery/${img.galleryId}/edit`);
   revalidatePath('/gallery');
+  revalidatePath(`/gallery/${img.galleryId}`);
   return { success: true };
 });

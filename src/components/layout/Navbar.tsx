@@ -5,16 +5,17 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import MobileMenu from './MobileMenu';
 import NavbarSearch from './NavbarSearch';
-import { Dictionary, Locale } from '@/lib/i18n';
+import { Dictionary, Locale, getDictionaryForLocale } from '@/lib/i18n-dict';
 import { usePathname } from 'next/navigation';
 import { User, LogIn, LayoutDashboard, Shield, LogOut, FileEdit, ChevronDown, ChevronRight } from 'lucide-react';
 import { signOut } from 'next-auth/react';
 import { AnimatePresence, FlyoutPanel, PopoverPanel, Press, m } from '@/components/motion/primitives';
 import { springSnappy } from '@/lib/motion';
+import { clearClientSessionCache, useClientSession } from '@/hooks/use-client-session';
 
 interface NavbarProps {
   dict: Dictionary;
-  session: any;
+  session?: any;
   semesters: { id: string; name: string }[];
   locale: 'en' | 'ne';
 }
@@ -31,9 +32,14 @@ function NavPill() {
   );
 }
 
-export default function Navbar({ dict, session, semesters, locale }: NavbarProps) {
+export default function Navbar({ dict, session: sessionProp, semesters, locale }: NavbarProps) {
   const pathname = usePathname();
-  const isNepaliPage = locale === 'ne';
+  const effectiveLocale: Locale = pathname?.startsWith('/nepali') ? 'ne' : locale;
+  const effectiveDict = effectiveLocale === locale ? dict : getDictionaryForLocale(effectiveLocale);
+  const isNepaliPage = effectiveLocale === 'ne';
+
+  const clientSession = useClientSession(sessionProp === undefined);
+  const session = sessionProp ?? clientSession;
   
   const [isStudyOpen, setIsStudyOpen] = useState(false);
   const [isExploreOpen, setIsExploreOpen] = useState(false);
@@ -78,15 +84,15 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
 
   const navLinks: { href: string; label: string; title?: string }[] = isNepaliPage
     ? [
-        { href: '/nepali', label: dict.home },
-        { href: '/contact', label: dict.contact },
+        { href: '/nepali', label: effectiveDict.home },
+        { href: '/contact', label: effectiveDict.contact },
       ]
     : [
-        { href: '/', label: dict.home },
-        { href: '/pricing', label: dict.pricing },
+        { href: '/', label: effectiveDict.home },
+        { href: '/pricing', label: effectiveDict.pricing },
         { href: '/calculator', label: 'Calculator', title: 'Nepal Court Fee Calculator' },
         { href: '/team', label: 'Team' },
-        { href: '/contact', label: dict.contact },
+        { href: '/contact', label: effectiveDict.contact },
       ];
 
   const handleStudyKeyDown = (e: React.KeyboardEvent) => {
@@ -136,13 +142,14 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
               <div className="hidden md:flex items-center gap-1">
                 <Link
                   href="/study"
+                  prefetch={false}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
                     pathname?.startsWith('/study') || pathname?.startsWith('/semesters')
                       ? 'bg-accent/10 text-accent'
                       : 'text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5'
                   }`}
                 >
-                  {dict.study}
+                  {effectiveDict.study}
                 </Link>
                 <Link
                   href="/pricing"
@@ -152,7 +159,7 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                       : 'text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5'
                   }`}
                 >
-                  {dict.pricing}
+                  {effectiveDict.pricing}
                 </Link>
               </div>
             )}
@@ -162,7 +169,6 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
           <nav className="hidden lg:flex items-center space-x-1 flex-1 min-w-0" aria-label="Main navigation">
             <Link
               href={navLinks[0].href}
-              prefetch={true}
               className={`relative isolate px-5 py-2 rounded-full text-[14px] font-bold transition-colors duration-300 ${
                 pathname === navLinks[0].href
                   ? 'text-accent'
@@ -189,7 +195,7 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                   }`}
                 >
                   {(pathname?.startsWith('/study') || pathname?.startsWith('/semesters')) && <NavPill />}
-                  {dict.study}
+                  {effectiveDict.study}
                   <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isStudyOpen ? 'rotate-180 text-accent' : 'text-text-muted'}`} />
                 </button>
 
@@ -210,7 +216,7 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                           aria-expanded={openSubmenu === 'law_notes'}
                           className="w-full flex items-center justify-between px-5 py-3 min-h-[44px] text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors focus:outline-none focus-visible:bg-accent/5 dark:focus-visible:bg-white/5"
                         >
-                          {dict.catLawNotes || 'Law Notes'}
+                          {effectiveDict.catLawNotes || 'Law Notes'}
                           <ChevronRight className="w-4 h-4 opacity-50" />
                         </button>
                         
@@ -222,6 +228,7 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                                 <Link 
                                   key={s.id} 
                                   href={`/study?type=LAW_NOTE&semester=${s.id}`} 
+                                  prefetch={false}
                                   className="flex items-center px-4 py-2.5 text-[13px] font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors focus:outline-none focus-visible:bg-accent/5 dark:focus-visible:bg-white/5"
                                 >
                                   {s.name}
@@ -245,7 +252,7 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                           aria-expanded={openSubmenu === 'old_questions'}
                           className="w-full flex items-center justify-between px-5 py-3 min-h-[44px] text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors focus:outline-none focus-visible:bg-accent/5 dark:focus-visible:bg-white/5"
                         >
-                          {dict.catOldQuestions || 'Old Questions'}
+                          {effectiveDict.catOldQuestions || 'Old Questions'}
                           <ChevronRight className="w-4 h-4 opacity-50" />
                         </button>
                         
@@ -257,6 +264,7 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                                 <Link 
                                   key={s.id} 
                                   href={`/study?type=OLD_QUESTION&semester=${s.id}`} 
+                                  prefetch={false}
                                   className="flex items-center px-4 py-2.5 text-[13px] font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors focus:outline-none focus-visible:bg-accent/5 dark:focus-visible:bg-white/5"
                                 >
                                   {s.name}
@@ -272,7 +280,7 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                         href="/semesters" 
                         className="flex items-center px-5 py-3 min-h-[44px] text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors border-t border-border dark:border-white/10 mt-1 focus:outline-none focus-visible:bg-accent/5 dark:focus-visible:bg-white/5"
                       >
-                        {dict.browseSemesters || 'Browse by Semester'}
+                        {effectiveDict.browseSemesters || 'Browse by Semester'}
                       </Link>
                     </div>
                   </PopoverPanel>
@@ -300,16 +308,16 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                 {isExploreOpen && (
                   <PopoverPanel key="explore" className="absolute top-full left-32 pt-2 z-50">
                     <div className="w-56 bg-surface dark:bg-zinc-950 rounded-lg shadow-[0_8px_30px_rgba(0,0,0,0.12)] dark:shadow-2xl border border-border dark:border-white/10 py-1.5 flex flex-col">
-                      <Link href="/acts-and-laws" prefetch={true} className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Acts &amp; Laws</Link>
-                      <Link href="/calculator" prefetch={true} className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Court Fee Calculator</Link>
-                      <Link href="/consultation" prefetch={true} className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Consult a Lawyer</Link>
+                      <Link href="/acts-and-laws" className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Acts &amp; Laws</Link>
+                      <Link href="/calculator" className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Court Fee Calculator</Link>
+                      <Link href="/consultation" className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Consult a Lawyer</Link>
                       <div className="h-px bg-border dark:bg-white/10 my-1" />
-                      <Link href="/events" prefetch={true} className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Events</Link>
-                      <Link href="/faqs" prefetch={true} className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">FAQs</Link>
+                      <Link href="/events" className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Events</Link>
+                      <Link href="/faqs" className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">FAQs</Link>
                       <div className="h-px bg-border dark:bg-white/10 my-1" />
-                      <Link href="/blogs" prefetch={true} className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Blogs</Link>
-                      <Link href="/news" prefetch={true} className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">News</Link>
-                      <Link href="/historical-facts" prefetch={true} className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Historical Facts</Link>
+                      <Link href="/blogs" className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Blogs</Link>
+                      <Link href="/news" className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">News</Link>
+                      <Link href="/historical-facts" className="flex items-center px-5 py-3 text-sm font-medium text-text-secondary hover:text-accent hover:bg-accent/5 dark:hover:bg-white/5 transition-colors">Historical Facts</Link>
                     </div>
                   </PopoverPanel>
                 )}
@@ -324,7 +332,6 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                 <Link
                   key={link.href}
                   href={link.href}
-                  prefetch={true}
                   title={link.title || undefined}
                   className={`relative isolate px-4 py-2 rounded-full text-[14px] font-bold transition-colors duration-300 ${
                     isActive
@@ -352,12 +359,13 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                 {(session.user?.role === 'ADMIN' || session.user?.role === 'EDITOR') && (
                   <Link
                     href="/admin"
+                    prefetch={false}
                     className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-text-secondary hover:text-accent hover:bg-surface-alt rounded-full transition-colors"
                   >
                     {session.user.role === 'ADMIN' ? (
                       <>
                         <Shield className="w-4 h-4" />
-                        <span>{dict.admin || 'Admin Portal'}</span>
+                        <span>{effectiveDict.admin || 'Admin Portal'}</span>
                       </>
                     ) : (
                       <>
@@ -370,21 +378,31 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                 <Press>
                 <Link
                   href="/dashboard"
+                  prefetch={false}
                   className="flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold bg-accent text-white hover:bg-accent-hover rounded-full transition-[background-color,box-shadow] duration-300 hover:shadow-[0_0_15px_rgba(var(--color-accent),0.4)]"
                 >
                   <LayoutDashboard className="w-4 h-4" />
-                  <span>{dict.dashboard}</span>
+                  <span>{effectiveDict.dashboard}</span>
                 </Link>
                 </Press>
                 <Link
                   href="/profile"
+                  prefetch={false}
                   className="flex items-center justify-center p-2.5 text-text-secondary hover:text-accent hover:bg-surface-alt rounded-full transition-colors border border-black/5 dark:border-white/5"
                   aria-label="Profile"
                   title="Profile"
                 >
                   <User className="w-5 h-5" />
                 </Link>
-                <button onClick={() => signOut({ callbackUrl: '/' })} className="flex items-center justify-center p-2.5 text-text-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-full transition-colors" aria-label={dict.signOut} title="Sign Out">
+                <button
+                  onClick={() => {
+                    clearClientSessionCache();
+                    signOut({ callbackUrl: '/' });
+                  }}
+                  className="flex items-center justify-center p-2.5 text-text-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-full transition-colors"
+                  aria-label={effectiveDict.signOut}
+                  title="Sign Out"
+                >
                   <LogOut className="w-5 h-5" />
                 </button>
               </div>
@@ -393,10 +411,11 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
                 <Press>
                 <Link
                   href={`/login?callbackUrl=${encodeURIComponent(pathname)}`}
+                  prefetch={false}
                   className="flex items-center gap-2 px-6 py-2.5 text-sm font-semibold bg-accent text-white hover:bg-accent-hover rounded-full transition-[background-color,box-shadow] duration-300 hover:shadow-[0_0_15px_rgba(var(--color-accent),0.4)]"
                 >
                   <LogIn className="w-4 h-4" />
-                  <span>{dict.signIn}</span>
+                  <span>{effectiveDict.signIn}</span>
                 </Link>
                 </Press>
               </div>
@@ -406,7 +425,7 @@ export default function Navbar({ dict, session, semesters, locale }: NavbarProps
           {/* Mobile: search + menu */}
           <div className="flex items-center lg:hidden">
             <NavbarSearch variant="mobile" />
-            <MobileMenu links={navLinks} session={session} dict={dict} semesters={semesters} isNepaliMode={isNepaliPage} />
+            <MobileMenu links={navLinks} session={session} dict={effectiveDict} semesters={semesters} isNepaliMode={isNepaliPage} />
           </div>
           </div>
         </div>

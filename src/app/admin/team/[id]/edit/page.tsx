@@ -7,7 +7,7 @@ export const metadata = { title: 'Edit Team Member | Admin' };
 
 export default async function EditTeamMemberPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await auth();
-  if (!session?.user?.id || (session.user.role !== 'ADMIN' && session.user.role !== 'EDITOR')) {
+  if (!session?.user?.id || session.user.role !== 'ADMIN') {
     redirect('/');
   }
 

@@ -7,6 +7,21 @@ import { sanitizeHtml } from '@/lib/sanitize';
 import { Metadata } from 'next';
 import { cache } from 'react';
 import AuthorBioTrigger from '@/components/author/AuthorBioTrigger';
+import { maybeRedirectFromRules } from '@/lib/redirects';
+
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  try {
+    const publications = await prisma.publication.findMany({
+      where: { status: 'PUBLISHED' },
+      select: { slug: true },
+    });
+    return publications.map((pub) => ({ slug: pub.slug }));
+  } catch {
+    return [];
+  }
+}
 
 const getCachedPublication = cache(async (slug: string) => {
   return prisma.publication.findUnique({
@@ -31,7 +46,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const pub = await getCachedPublication(slug);
 
-  if (!pub || pub.status !== 'PUBLISHED') notFound();
+  if (!pub || pub.status !== 'PUBLISHED') {
+    await maybeRedirectFromRules(`/publications/${slug}`);
+    notFound();
+  }
 
   return {
     title: `${pub.metaTitle || pub.title}`,
@@ -45,6 +63,7 @@ export default async function PublicationDetailPage({ params }: { params: Promis
   const pub = await getCachedPublication(slug);
 
   if (!pub || pub.status !== 'PUBLISHED') {
+    await maybeRedirectFromRules(`/publications/${slug}`);
     notFound();
   }
 

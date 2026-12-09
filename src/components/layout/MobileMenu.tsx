@@ -4,10 +4,11 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Dictionary } from '@/lib/i18n';
+import { Dictionary } from '@/lib/i18n-dict';
 import { Menu, X, Home, BookOpen, CreditCard, Info, Mail, LayoutDashboard, Shield, LogOut, LogIn, User, FileEdit, Calculator, Users } from 'lucide-react';
 import { signOut } from 'next-auth/react';
 import { AnimatePresence, Backdrop, Collapse, PopoverPanel, SwapFade } from '@/components/motion/primitives';
+import { clearClientSessionCache } from '@/hooks/use-client-session';
 
 interface NavLink {
   href: string;
@@ -98,7 +99,6 @@ export default function MobileMenu({ links, session, dict, semesters, isNepaliMo
           <nav aria-label="Mobile navigation" className="space-y-1">
             <Link
               href={links[0]?.href || '/'}
-              prefetch={true}
               onClick={closeMenu}
               className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl text-base font-bold transition-all duration-300 ${
                 pathname === (links[0]?.href || '/')
@@ -133,11 +133,11 @@ export default function MobileMenu({ links, session, dict, semesters, isNepaliMo
                   </button>
                   <Collapse open={openSection === 'law_notes'}>
                   <div className="pl-4 mt-1 space-y-1 border-l-2 border-border/30 ml-4 pb-2">
-                    <Link href="/study?type=LAW_NOTE" onClick={closeMenu} className="flex items-center px-4 py-2.5 min-h-[40px] text-[13px] font-medium text-text-secondary hover:text-accent rounded-lg transition-all">
+                    <Link href="/study?type=LAW_NOTE" prefetch={false} onClick={closeMenu} className="flex items-center px-4 py-2.5 min-h-[40px] text-[13px] font-medium text-text-secondary hover:text-accent rounded-lg transition-all">
                       All Notes
                     </Link>
                     {semesters.map((s) => (
-                      <Link key={s.id} href={`/study?type=LAW_NOTE&semester=${s.id}`} onClick={closeMenu} className="flex items-center px-4 py-2.5 min-h-[40px] text-[13px] font-medium text-text-secondary hover:text-accent rounded-lg transition-all">
+                      <Link key={s.id} href={`/study?type=LAW_NOTE&semester=${s.id}`} prefetch={false} onClick={closeMenu} className="flex items-center px-4 py-2.5 min-h-[40px] text-[13px] font-medium text-text-secondary hover:text-accent rounded-lg transition-all">
                         {s.name}
                       </Link>
                     ))}
@@ -145,7 +145,7 @@ export default function MobileMenu({ links, session, dict, semesters, isNepaliMo
                 </Collapse>
                 </div>
 
-                <Link href="/study?type=CASE_LAW" onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
+                <Link href="/study?type=CASE_LAW" prefetch={false} onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
                   {dict.catCaseLaws || 'Case Laws'}
                 </Link>
 
@@ -164,11 +164,11 @@ export default function MobileMenu({ links, session, dict, semesters, isNepaliMo
                   </button>
                   <Collapse open={openSection === 'old_questions'}>
                   <div className="pl-4 mt-1 space-y-1 border-l-2 border-border/30 ml-4 pb-2">
-                    <Link href="/study?type=OLD_QUESTION" onClick={closeMenu} className="flex items-center px-4 py-2.5 min-h-[40px] text-[13px] font-medium text-text-secondary hover:text-accent rounded-lg transition-all">
+                    <Link href="/study?type=OLD_QUESTION" prefetch={false} onClick={closeMenu} className="flex items-center px-4 py-2.5 min-h-[40px] text-[13px] font-medium text-text-secondary hover:text-accent rounded-lg transition-all">
                       All Questions
                     </Link>
                     {semesters.map((s) => (
-                      <Link key={s.id} href={`/study?type=OLD_QUESTION&semester=${s.id}`} onClick={closeMenu} className="flex items-center px-4 py-2.5 min-h-[40px] text-[13px] font-medium text-text-secondary hover:text-accent rounded-lg transition-all">
+                      <Link key={s.id} href={`/study?type=OLD_QUESTION&semester=${s.id}`} prefetch={false} onClick={closeMenu} className="flex items-center px-4 py-2.5 min-h-[40px] text-[13px] font-medium text-text-secondary hover:text-accent rounded-lg transition-all">
                         {s.name}
                       </Link>
                     ))}
@@ -186,29 +186,29 @@ export default function MobileMenu({ links, session, dict, semesters, isNepaliMo
                 Explore
               </div>
               <div className="space-y-1 mt-1 pl-4 border-l-2 border-border ml-6">
-                <Link href="/acts-and-laws" prefetch={true} onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
+                <Link href="/acts-and-laws" onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
                   Acts &amp; Laws
                 </Link>
-                <Link href="/calculator" prefetch={true} onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
+                <Link href="/calculator" onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
                   Court Fee Calculator
                 </Link>
-                <Link href="/consultation" prefetch={true} onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
+                <Link href="/consultation" onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
                   Consult a Lawyer
                 </Link>
-                <Link href="/events" prefetch={true} onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
+                <Link href="/events" onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
                   Events
                 </Link>
 
-                <Link href="/faqs" prefetch={true} onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
+                <Link href="/faqs" onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
                   FAQs
                 </Link>
-                <Link href="/blogs" prefetch={true} onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
+                <Link href="/blogs" onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
                   Blogs
                 </Link>
-                <Link href="/news" prefetch={true} onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
+                <Link href="/news" onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
                   News
                 </Link>
-                <Link href="/historical-facts" prefetch={true} onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
+                <Link href="/historical-facts" onClick={closeMenu} className="flex items-center px-4 py-3 min-h-[44px] text-sm font-semibold text-text-secondary hover:text-accent hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all">
                   Historical Facts
                 </Link>
               </div>
@@ -229,7 +229,6 @@ export default function MobileMenu({ links, session, dict, semesters, isNepaliMo
                 <Link
                   key={link.href}
                   href={link.href}
-                  prefetch={true}
                   onClick={closeMenu}
                   className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl text-base font-bold transition-all duration-300 ${
                     isActive
@@ -258,6 +257,7 @@ export default function MobileMenu({ links, session, dict, semesters, isNepaliMo
 
                 <Link
                   href="/profile"
+                  prefetch={false}
                   onClick={closeMenu}
                   className="flex items-center gap-3 px-4 py-3.5 rounded-2xl text-base font-bold text-text-secondary hover:bg-black/5 dark:hover:bg-white/5 hover:text-accent transition-all duration-300"
                 >
@@ -267,6 +267,7 @@ export default function MobileMenu({ links, session, dict, semesters, isNepaliMo
 
                 <Link
                   href="/dashboard"
+                  prefetch={false}
                   onClick={closeMenu}
                   className="flex items-center gap-3 px-4 py-3.5 rounded-2xl text-base font-bold text-text-secondary hover:bg-accent hover:text-white transition-all duration-300"
                 >
@@ -277,6 +278,7 @@ export default function MobileMenu({ links, session, dict, semesters, isNepaliMo
                 {(session.user?.role === 'ADMIN' || session.user?.role === 'EDITOR') && (
                   <Link
                     href="/admin"
+                    prefetch={false}
                     onClick={closeMenu}
                     className="flex items-center gap-3 px-4 py-3.5 rounded-2xl text-base font-bold text-amber-600 dark:text-amber-500 hover:bg-amber-500 hover:text-white transition-all duration-300"
                   >
@@ -297,6 +299,7 @@ export default function MobileMenu({ links, session, dict, semesters, isNepaliMo
                 <div className="block w-full pt-2">
                   <button
                     onClick={() => {
+                      clearClientSessionCache();
                       signOut({ callbackUrl: '/' });
                       closeMenu();
                     }}
@@ -310,6 +313,7 @@ export default function MobileMenu({ links, session, dict, semesters, isNepaliMo
             ) : (
               <Link
                 href={`/login?callbackUrl=${encodeURIComponent(pathname)}`}
+                prefetch={false}
                 onClick={closeMenu}
                 className="flex items-center justify-center gap-2 w-full px-4 py-4 rounded-2xl text-base font-bold text-white bg-accent hover:bg-accent-hover transition-all duration-300 shadow-[0_4px_14px_rgba(var(--color-accent),0.4)]"
               >

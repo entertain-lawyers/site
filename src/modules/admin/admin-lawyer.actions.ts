@@ -107,6 +107,7 @@ export const createConsultationLawyerAction = createSafeAction(
 
     revalidatePath('/admin/lawyers');
     revalidatePath('/consultation');
+    revalidatePath(`/consultation/${lawyer.slug}`);
 
     return lawyer;
   },
@@ -155,6 +156,10 @@ export const updateConsultationLawyerAction = createSafeAction(
 
     revalidatePath('/admin/lawyers');
     revalidatePath('/consultation');
+    revalidatePath(`/consultation/${updated.slug}`);
+    if (existing.slug && existing.slug !== updated.slug) {
+      revalidatePath(`/consultation/${existing.slug}`);
+    }
 
     return updated;
   },
@@ -197,6 +202,9 @@ export const deleteConsultationLawyerAction = createSafeAction(
 
     revalidatePath('/admin/lawyers');
     revalidatePath('/consultation');
+    if (removed.slug) {
+      revalidatePath(`/consultation/${removed.slug}`);
+    }
 
     return { success: true };
   },
@@ -227,6 +235,9 @@ export const toggleConsultationLawyerAvailabilityAction = createSafeAction(
 
     revalidatePath('/admin/lawyers');
     revalidatePath('/consultation');
+    if (updated.slug) {
+      revalidatePath(`/consultation/${updated.slug}`);
+    }
 
     return updated;
   },

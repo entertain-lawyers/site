@@ -122,6 +122,7 @@ export default function StudyOutlineSidebar({ units, currentResourceId, currentU
                         <Link
                           key={resource.id}
                           href={`/read/${resource.id}`}
+                          prefetch={false}
                           className={`flex items-center gap-2.5 p-2 min-h-[44px] rounded-md text-sm transition-colors ${
                             isCurrent
                               ? 'bg-accent/10 text-accent font-medium'

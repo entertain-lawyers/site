@@ -4,6 +4,20 @@ import Link from 'next/link';
 import { Metadata } from 'next';
 import { ArrowLeft } from 'lucide-react';
 
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  try {
+    const galleries = await prisma.gallery.findMany({
+      where: { status: 'PUBLISHED' },
+      select: { id: true },
+    });
+    return galleries.map((gallery) => ({ id: gallery.id }));
+  } catch {
+    return [];
+  }
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const gallery = await prisma.gallery.findUnique({

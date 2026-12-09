@@ -19,8 +19,8 @@ const executeTeamImportSchema = z.object({
 });
 
 export const previewTeamImportAction = createSafeAction(async (_args: void, session) => {
-  if (session.role !== Role.ADMIN && session.role !== Role.EDITOR) {
-    throw new Error('Unauthorized: Admin or Editor access required');
+  if (session.role !== Role.ADMIN) {
+    throw new Error('Unauthorized: Admin access required');
   }
 
   const items = loadTeamBackupData();

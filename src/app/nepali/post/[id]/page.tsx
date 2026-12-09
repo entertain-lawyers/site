@@ -8,13 +8,21 @@ import { postMetadata } from '@/lib/seo';
 import { resolvePostAuthorForDisplay } from '@/lib/post-author';
 import { getPublishedNepaliPost } from './validate';
 import AuthorBioTrigger from '@/components/author/AuthorBioTrigger';
+import { maybeRedirectFromRules } from '@/lib/redirects';
 
 export const revalidate = 3600;
+
+export function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const wpPost = await getPublishedNepaliPost(id);
-  if (!wpPost) notFound();
+  if (!wpPost) {
+    await maybeRedirectFromRules(`/nepali/post/${id}`);
+    notFound();
+  }
   const wpId = wpPost.id;
 
   return postMetadata({

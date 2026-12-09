@@ -63,6 +63,7 @@ export default function PrescribedCaseSelector({
         <Reveal index={0} perRow={2} lift className="h-full">
           <Link
             href={newCaseHref}
+            prefetch={false}
             className="group relative flex flex-col bg-surface border-2 border-emerald-500/20 dark:border-emerald-500/30 rounded-2xl p-7 hover:border-emerald-500 hover:shadow-[0_8px_30px_rgba(16,185,129,0.15)] transition-all duration-300 h-full overflow-hidden"
             data-testid="prescribed-case-option-new"
           >
@@ -102,6 +103,7 @@ export default function PrescribedCaseSelector({
         <Reveal index={1} perRow={2} lift className="h-full">
           <Link
             href={oldCaseHref}
+            prefetch={false}
             className="group relative flex flex-col bg-surface border-2 border-amber-500/20 dark:border-amber-500/30 rounded-2xl p-7 hover:border-amber-500 hover:shadow-[0_8px_30px_rgba(245,158,11,0.15)] transition-all duration-300 h-full overflow-hidden"
             data-testid="prescribed-case-option-old"
           >

@@ -120,7 +120,7 @@ export async function ResourcesList({
                 </div>
 
                 <h2 className="text-lg font-bold text-navy dark:text-white group-hover:text-accent transition-colors mb-3 line-clamp-2">
-                  <Link href={`/resources/${resource.id}`} className="focus:outline-none">
+                  <Link href={`/resources/${resource.id}`} prefetch={false} className="focus:outline-none">
                     <span className="absolute inset-0" aria-hidden="true" />
                     {resource.title}
                   </Link>

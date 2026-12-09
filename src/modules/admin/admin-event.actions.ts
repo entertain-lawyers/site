@@ -54,6 +54,7 @@ export const createEventAction = createSafeAction(async (args: z.infer<typeof cr
 
   revalidatePath('/admin/events');
   revalidatePath('/events');
+  revalidatePath(`/events/${evt.slug}`);
   return { id: evt.id };
 });
 
@@ -84,6 +85,8 @@ export const updateEventAction = createSafeAction(async (args: z.infer<typeof up
 
   revalidatePath('/admin/events');
   revalidatePath('/events');
+  revalidatePath(`/events/${evt.slug}`);
+  if (existing.slug !== evt.slug) revalidatePath(`/events/${existing.slug}`);
   return { success: true };
 });
 
@@ -115,5 +118,6 @@ export const deleteEventAction = createSafeAction(async (args: z.infer<typeof de
 
   revalidatePath('/admin/events');
   revalidatePath('/events');
+  revalidatePath(`/events/${existing.slug}`);
   return { success: true };
 });

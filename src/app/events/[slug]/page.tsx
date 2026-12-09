@@ -6,6 +6,21 @@ import { extractFirstImage } from '@/lib/media/extract-first-image';
 import { sanitizeHtml } from '@/lib/sanitize';
 import { Metadata } from 'next';
 import { cache } from 'react';
+import { maybeRedirectFromRules } from '@/lib/redirects';
+
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  try {
+    const events = await prisma.event.findMany({
+      where: { status: 'PUBLISHED' },
+      select: { slug: true },
+    });
+    return events.map((event) => ({ slug: event.slug }));
+  } catch {
+    return [];
+  }
+}
 
 const getCachedEvent = cache(async (slug: string) => {
   return prisma.event.findUnique({
@@ -17,7 +32,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const event = await getCachedEvent(slug);
 
-  if (!event || event.status !== 'PUBLISHED') notFound();
+  if (!event || event.status !== 'PUBLISHED') {
+    await maybeRedirectFromRules(`/events/${slug}`);
+    notFound();
+  }
 
   return {
     title: `${event.metaTitle || event.title}`,
@@ -31,6 +49,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ sl
   const event = await getCachedEvent(slug);
 
   if (!event || event.status !== 'PUBLISHED') {
+    await maybeRedirectFromRules(`/events/${slug}`);
     notFound();
   }
 

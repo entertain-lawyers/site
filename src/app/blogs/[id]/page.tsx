@@ -6,13 +6,21 @@ import type { Metadata } from 'next';
 import { isBlogRouteType, postMetadata } from '@/lib/seo';
 import { resolvePostAuthorForDisplay } from '@/lib/post-author';
 import { getPublishedBlogPost } from './validate';
+import { maybeRedirectFromRules } from '@/lib/redirects';
 
 export const revalidate = 3600;
+
+export function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const wpPost = await getPublishedBlogPost(id);
-  if (!wpPost) notFound();
+  if (!wpPost) {
+    await maybeRedirectFromRules(`/blogs/${id}`);
+    notFound();
+  }
 
   return postMetadata({
     title: wpPost.title.rendered,

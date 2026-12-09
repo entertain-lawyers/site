@@ -9,3 +9,10 @@ export function normalizeEmail(email: string): string {
 
 /** Shared by the forgot-password server action and its client UI, which must match exactly. */
 export const NO_ACCOUNT_MESSAGE = "No account found with this email address.";
+
+export const OAUTH_ONLY_ACCOUNT_MESSAGE =
+  "This email address is registered with Google sign-in. Please sign in using the Continue with Google button.";
+
+export const EMAIL_DELIVERY_NOT_CONFIGURED_MESSAGE =
+  "Email delivery is not configured. Please contact the administrator.";
+

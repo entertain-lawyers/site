@@ -36,7 +36,11 @@ export const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
   SMTP_SECURE: z.enum(["true", "false"]).optional(),
+  SMTP_URL: z.string().optional(),
+  EMAIL_SERVER: z.string().optional(),
+  RESEND_API_KEY: z.string().min(10).optional(),
 
   // Upstash Redis (For Rate Limiting)
   UPSTASH_REDIS_REST_URL: z.string().url().optional(),
@@ -110,7 +114,11 @@ const _env = envSchema.safeParse({
   SMTP_USER: process.env.SMTP_USER,
   SMTP_PASS: process.env.SMTP_PASS,
   SMTP_FROM: process.env.SMTP_FROM,
+  EMAIL_FROM: process.env.EMAIL_FROM,
   SMTP_SECURE: process.env.SMTP_SECURE as "true" | "false" | undefined,
+  SMTP_URL: process.env.SMTP_URL,
+  EMAIL_SERVER: process.env.EMAIL_SERVER,
+  RESEND_API_KEY: process.env.RESEND_API_KEY,
   UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
   UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,

@@ -6,6 +6,7 @@ import { formatBSDate } from '@/lib/nepali-date';
 import { PostType } from '@prisma/client';
 import { batchResolvePostAuthorsForDisplay } from '@/lib/post-author';
 import AuthorBioTrigger from '@/components/author/AuthorBioTrigger';
+import { maybeRedirectFromRules } from '@/lib/redirects';
 
 export const revalidate = 3600;
 
@@ -17,6 +18,10 @@ const CATEGORY_MAP: Record<string, { type: PostType, title: string, icon: string
   'ain-kanun': { type: 'NEPALI_AIN_KANUN', title: 'ऐन तथा कानून', icon: '📜', description: 'नेपालका प्रचलित ऐन र कानूनहरू' },
   'blog-bichar': { type: 'NEPALI_BLOG_BICHAR', title: 'ब्लग, बिचार, अन्य', icon: '✍️', description: 'विभिन्न लेखकका लेख, विचार, र अन्य' },
 };
+
+export function generateStaticParams() {
+  return Object.keys(CATEGORY_MAP).map((category) => ({ category }));
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ category: string }> }) {
   const { category } = await params;
@@ -35,6 +40,7 @@ export default async function NepaliCategoryPage({ params }: { params: Promise<{
   const categoryInfo = CATEGORY_MAP[category];
 
   if (!categoryInfo) {
+    await maybeRedirectFromRules(`/nepali/${category}`);
     notFound();
   }
 

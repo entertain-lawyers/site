@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import ConsultationClient from '@/components/consultation/ConsultationClient';
 import { ConsultationLawyer } from '@/components/consultation/ConsultationForm';
 
+export const revalidate = 3600;
+
 export const metadata: Metadata = {
   // The root layout's title template appends "| Entertain Lawyers".
   title: 'Consult a Certified Lawyer | Legal Consultation in Nepal',
