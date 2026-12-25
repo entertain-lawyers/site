@@ -11,21 +11,15 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-export async function generateStaticParams() {
-  try {
-    const semesters = await prisma.semester.findMany({
-      select: { id: true },
-    });
-    return semesters.map((semester) => ({ id: semester.id }));
-  } catch {
-    return [];
-  }
+export function generateStaticParams() {
+  return [];
 }
 
 export async function generateMetadata({ params }: PageProps) {
   const { id } = await params;
   const semester = await prisma.semester.findUnique({
     where: { id },
+    select: { name: true },
   });
 
   if (!semester) notFound();
@@ -48,77 +42,76 @@ export default async function SemesterPage({ params }: PageProps) {
   const dict = await getDictionary();
   const { id } = await params;
 
-  const [semester, semesterResources] = await Promise.all([
-    prisma.semester.findUnique({
-      where: { id },
-      include: {
-        subjects: {
-          orderBy: { order: 'asc' },
-          include: {
-            units: {
-              orderBy: { order: 'asc' },
-              include: {
-                resources: {
-                  where: {
-                    status: 'PUBLISHED',
-                  },
-                  orderBy: [{ order: 'asc' }, { title: 'asc' }],
-                  select: {
-                    id: true,
-                    title: true,
-                    type: true,
-                    metaTitle: true,
-                    isPremium: true,
-                    unitId: true,
-                    author: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
-                    createdBy: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
-                  },
+  const semester = await prisma.semester.findUnique({
+    where: { id },
+    include: {
+      subjects: {
+        orderBy: { order: 'asc' },
+        include: {
+          units: {
+            orderBy: { order: 'asc' },
+            include: {
+              resources: {
+                where: {
+                  status: 'PUBLISHED',
+                },
+                orderBy: [{ order: 'asc' }, { title: 'asc' }],
+                select: {
+                  id: true,
+                  title: true,
+                  type: true,
+                  metaTitle: true,
+                  isPremium: true,
+                  unitId: true,
+                  author: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
+                  createdBy: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
                 },
               },
             },
-            resources: {
-              where: {
-                status: 'PUBLISHED',
-              },
-              orderBy: [{ order: 'asc' }, { title: 'asc' }],
-              select: {
-                id: true,
-                title: true,
-                type: true,
-                metaTitle: true,
-                isPremium: true,
-                unitId: true,
-                author: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
-                createdBy: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
-              },
+          },
+          resources: {
+            where: {
+              status: 'PUBLISHED',
+            },
+            orderBy: [{ order: 'asc' }, { title: 'asc' }],
+            select: {
+              id: true,
+              title: true,
+              type: true,
+              metaTitle: true,
+              isPremium: true,
+              unitId: true,
+              author: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
+              createdBy: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
             },
           },
         },
       },
-    }),
-    prisma.resource.findMany({
-      where: {
-        semesterId: id,
-        subjectId: null,
-        status: 'PUBLISHED',
-      },
-      orderBy: [{ order: 'asc' }, { title: 'asc' }],
-      select: {
-        id: true,
-        title: true,
-        type: true,
-        metaTitle: true,
-        isPremium: true,
-        unitId: true,
-        author: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
-        createdBy: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
-      },
-    }),
-  ]);
+    },
+  });
 
   if (!semester) {
     notFound();
   }
+
+  const semesterResources = await prisma.resource.findMany({
+    where: {
+      semesterId: id,
+      subjectId: null,
+      status: 'PUBLISHED',
+    },
+    orderBy: [{ order: 'asc' }, { title: 'asc' }],
+    select: {
+      id: true,
+      title: true,
+      type: true,
+      metaTitle: true,
+      isPremium: true,
+      unitId: true,
+      author: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
+      createdBy: { select: { name: true, image: true, bio: true, role: true, website: true, email: true } },
+    },
+  });
 
   // Filter subjects in authoritative 1..N order
   const semesterConfig = SYLLABUS_CONFIG.find((c) => c.order === semester.order);
