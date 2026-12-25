@@ -10,6 +10,7 @@ const RichTextEditor = dynamic(() => import('@/components/editor/RichTextEditor'
 });
 import WordPressCredentialsNotice from '@/components/admin/WordPressCredentialsNotice';
 import FeaturedImagePanel from '@/components/admin/FeaturedImagePanel';
+import PostPdfPanel, { appendPdfLinkToHtml } from '@/components/admin/PostPdfPanel';
 import AuthorSelect from '@/components/admin/AuthorSelect';
 import type { AuthorOption } from '@/lib/content-authors';
 import type { FeaturedImageSelection } from '@/lib/wordpress-media';
@@ -253,7 +254,7 @@ export default function NewPostClient({
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Add title"
+              placeholder={lang === 'ne' ? 'नेपाली शीर्षक लेख्नुहोस् (Add Nepali title)...' : 'Add title'}
               className="block w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 px-4 py-3 text-navy dark:text-white shadow-sm focus:border-accent focus:ring-1 focus:ring-accent transition-colors sm:text-lg font-bold"
             />
           </div>
@@ -382,6 +383,10 @@ export default function NewPostClient({
             notice={featuredNotice}
           />
 
+          <PostPdfPanel
+            lang={lang}
+            onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, lang))}
+          />
 
         </div>
       </form>

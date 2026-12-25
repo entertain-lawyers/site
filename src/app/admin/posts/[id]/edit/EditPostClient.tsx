@@ -12,6 +12,7 @@ const RichTextEditor = dynamic(() => import('@/components/editor/RichTextEditor'
 });
 import WordPressCredentialsNotice from '@/components/admin/WordPressCredentialsNotice';
 import FeaturedImagePanel from '@/components/admin/FeaturedImagePanel';
+import PostPdfPanel, { appendPdfLinkToHtml } from '@/components/admin/PostPdfPanel';
 import AuthorSelect from '@/components/admin/AuthorSelect';
 import type { AuthorOption } from '@/lib/content-authors';
 import type { FeaturedImageSelection } from '@/lib/wordpress-media';
@@ -367,6 +368,10 @@ export default function EditPostClient({
             uploadBlockedReason={uploadBlockedReason}
           />
 
+          <PostPdfPanel
+            lang={post.lang}
+            onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, post.lang))}
+          />
 
         </div>
       </form>
