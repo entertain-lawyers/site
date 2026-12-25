@@ -27,6 +27,7 @@ export default function AdminSidebar({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const currentType = searchParams.get('type');
+  const currentLang = searchParams.get('lang');
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const isDesktop = useMediaQuery('(min-width: 64rem)', true);
 
@@ -62,6 +63,7 @@ export default function AdminSidebar({
     { name: 'Consultations', href: '/admin/consultations', icon: MessageSquare, roles: ['ADMIN', 'EDITOR'], badge: pendingConsultations },
     { name: 'Consult Lawyers', href: '/admin/lawyers', icon: Scale, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Posts', href: '/admin/posts', icon: FileText, roles: ['ADMIN', 'EDITOR'] },
+    { name: 'Nepali Posts (नेपाली)', href: '/admin/posts?lang=ne', icon: Globe, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Acts & Laws', href: '/admin/acts', icon: Scroll, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Visual Pages', href: '/admin/pages', icon: LayoutTemplate, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Events', href: '/admin/events', icon: FileText, roles: ['ADMIN', 'EDITOR'] },
@@ -91,7 +93,7 @@ export default function AdminSidebar({
     { label: 'Overview', names: ['Dashboard'] },
     { label: 'Requests', names: ['Consultations', 'Consult Lawyers'] },
     { label: 'Resources', names: ['Resources', 'Law Notes', 'Case Laws', 'Semesters', 'Subjects', 'Units'] },
-    { label: 'Publishing', names: ['Posts', 'Acts & Laws', 'Visual Pages', 'Events', 'FAQs', 'Gallery', 'Publications', 'Team'] },
+    { label: 'Publishing', names: ['Posts', 'Nepali Posts (नेपाली)', 'Acts & Laws', 'Visual Pages', 'Events', 'FAQs', 'Gallery', 'Publications', 'Team'] },
     { label: 'Site Control', names: ['Site Settings', 'Homepage', 'Announcements', 'Redirects'] },
     { label: 'System', names: ['Users & Roles', 'Protection Center', 'Audit Logs', 'AI Index'] },
   ];
@@ -100,13 +102,18 @@ export default function AdminSidebar({
     const [targetPath, targetQuery] = item.href.split('?');
     const targetParams = new URLSearchParams(targetQuery || '');
     const targetType = targetParams.get('type');
+    const targetLang = targetParams.get('lang');
 
     let isActive = false;
     if (item.href === '/admin') {
       isActive = pathname === '/admin';
     } else if (targetType) {
       isActive = pathname === targetPath && currentType === targetType;
-    } else if (pathname === targetPath && currentType) {
+    } else if (targetLang) {
+      isActive = (pathname === targetPath || pathname.startsWith(`${targetPath}/`)) && currentLang === targetLang;
+    } else if (pathname === targetPath && (currentType || currentLang === 'ne')) {
+      isActive = false;
+    } else if (pathname.startsWith(`${targetPath}/`) && currentLang === 'ne') {
       isActive = false;
     } else {
       isActive = pathname === targetPath || pathname.startsWith(`${targetPath}/`);
