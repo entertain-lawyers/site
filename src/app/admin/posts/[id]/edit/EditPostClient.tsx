@@ -29,7 +29,7 @@ const POST_TYPE_LABELS: Record<string, string> = {
   PERSONALITY: 'PERSONALITY',
   NEPALI_SAMANYA_SAMACHAR: 'सामान्य समाचार',
   NEPALI_ADALAT_SAMACHAR: 'अदालत समाचार',
-  NEPALI_MUKHYA_SAMACHAR: 'मुख्य समाचार',
+  NEPALI_MUKHYA_SAMACHAR: 'मुख्य फैसला',
   NEPALI_NAJIRHARU: 'नजिरहरु',
   NEPALI_AIN_KANUN: 'ऐन तथा कानून',
   NEPALI_BLOG_BICHAR: 'ब्लग, बिचार, अन्य',
@@ -63,12 +63,12 @@ const TYPE_OPTIONS: Record<'en' | 'ne', Array<[PostType, string]>> = {
     ['PERSONALITY', 'Legal Personality'],
   ],
   ne: [
-    ['NEPALI_SAMANYA_SAMACHAR', 'Nepali: सामान्य समाचार'],
-    ['NEPALI_ADALAT_SAMACHAR', 'Nepali: अदालत समाचार'],
-    ['NEPALI_MUKHYA_SAMACHAR', 'Nepali: मुख्य समाचार'],
-    ['NEPALI_NAJIRHARU', 'Nepali: नजिरहरु'],
-    ['NEPALI_AIN_KANUN', 'Nepali: ऐन तथा कानून'],
-    ['NEPALI_BLOG_BICHAR', 'Nepali: ब्लग, बिचार, अन्य'],
+    ['NEPALI_SAMANYA_SAMACHAR', 'सामान्य समाचार (General News)'],
+    ['NEPALI_ADALAT_SAMACHAR', 'अदालत समाचार (Court News)'],
+    ['NEPALI_MUKHYA_SAMACHAR', 'मुख्य फैसला (Major Decisions — Written / PDF)'],
+    ['NEPALI_NAJIRHARU', 'नजिरहरु (Precedents — Written / PDF)'],
+    ['NEPALI_AIN_KANUN', 'ऐन तथा कानून (Legacy WP Post)'],
+    ['NEPALI_BLOG_BICHAR', 'ब्लग, बिचार, अन्य (Blog & Opinion)'],
   ],
 };
 
@@ -78,14 +78,20 @@ export default function EditPostClient({
   authorMappingAvailable = true,
   canSave = true,
   uploadBlockedReason = null,
+  nepaliOnly = false,
+  backHref,
 }: {
   post: EditablePost;
   authors?: AuthorOption[];
   authorMappingAvailable?: boolean;
   canSave?: boolean;
   uploadBlockedReason?: string | null;
+  nepaliOnly?: boolean;
+  backHref?: string;
 }) {
   const router = useRouter();
+  const resolvedBackHref =
+    backHref ?? (nepaliOnly ? '/admin/nepali/posts' : post.lang === 'ne' ? '/admin/posts?lang=ne' : '/admin/posts');
   const [title, setTitle] = useState(post.title);
   // Quill needs blank lines between paragraphs; preview and save convert back.
   const [content, setContent] = useState(() => articleHtmlToEditorHtml(post.content));
@@ -115,7 +121,7 @@ export default function EditPostClient({
       content: editorHtmlToArticleHtml(content),
       type: POST_TYPE_LABELS[type] || type,
       featuredImage: featuredImage?.url ?? null,
-      editorUrl: `/admin/posts/${post.id}/edit?lang=${post.lang}`,
+      editorUrl: nepaliOnly ? `/admin/nepali/posts/${post.id}/edit` : `/admin/posts/${post.id}/edit?lang=${post.lang}`,
       author: selectedAuthorObj ? {
         id: selectedAuthorObj.id,
         name: selectedAuthorObj.name,
@@ -133,9 +139,9 @@ export default function EditPostClient({
     e.preventDefault();
     // Quill's semantic HTML renders an empty editor as <p></p> (and it used
     // to be <p><br></p>), so tag-strip instead of string-comparing. An
-    // image-only post still counts as content.
-    if (!htmlToText(content) && !/<img\b/i.test(content)) {
-      setError('Content cannot be empty');
+    // image-only or PDF-only post still counts as content.
+    if (!htmlToText(content) && !/<img\b/i.test(content) && !/<a\b[^>]*href=/i.test(content)) {
+      setError('Content cannot be empty (write text or attach a PDF/image).');
       return;
     }
 
@@ -181,16 +187,20 @@ export default function EditPostClient({
     }
   };
 
+  const supportsPdfAndWritten = type === 'NEPALI_MUKHYA_SAMACHAR' || type === 'NEPALI_NAJIRHARU';
+
   return (
     <div className="admin-editor-page py-10 px-4 sm:px-6 lg:px-8 max-w-[1360px] mx-auto w-full flex-1 flex flex-col min-h-[calc(100vh-2.5rem)]">
       <div className="mb-10 shrink-0">
-        <Link href="/admin/posts" className="inline-flex items-center text-sm font-bold text-text-secondary hover:text-accent mb-6 transition-colors group">
+        <Link href={resolvedBackHref} className="inline-flex items-center text-sm font-bold text-text-secondary hover:text-accent mb-6 transition-colors group">
           <svg className="w-4 h-4 mr-2 transform group-hover:-translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
-          Back to Posts
+          {nepaliOnly ? 'Back to Nepali Posts (नेपाली लेख)' : 'Back to Posts'}
         </Link>
-        <h1 className="text-3xl font-extrabold text-navy dark:text-white tracking-tight">Edit Post</h1>
+        <h1 className="text-3xl font-extrabold text-navy dark:text-white tracking-tight">
+          {nepaliOnly ? 'नेपाली सामग्री सम्पादन (Edit Nepali Post)' : 'Edit Post'}
+        </h1>
       </div>
 
       {!canSave && <WordPressCredentialsNotice />}
@@ -225,10 +235,10 @@ export default function EditPostClient({
                 </a>
               )}
               <Link
-                href="/admin/posts"
+                href={resolvedBackHref}
                 className="inline-flex items-center px-4 py-2 rounded-xl text-sm font-bold border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 text-navy dark:text-white hover:border-accent transition-colors"
               >
-                Back to Posts
+                {nepaliOnly ? 'Back to Nepali Posts' : 'Back to Posts'}
               </Link>
             </div>
           </div>
@@ -340,7 +350,7 @@ export default function EditPostClient({
             </p>
           </div>
 
-          <div className="bg-slate-50 dark:bg-zinc-950 p-6 rounded-2xl border border-black/5 dark:border-white/5 space-y-6">
+          <div className="bg-slate-50 dark:bg-zinc-950 p-6 rounded-2xl border border-black/5 dark:border-white/5 space-y-4">
             <h3 className="font-bold text-navy dark:text-white border-b border-black/5 dark:border-white/10 pb-3">Format</h3>
             <div>
               <label htmlFor="type" className="block text-sm font-bold text-navy dark:text-white mb-2">Post Type</label>
@@ -354,12 +364,37 @@ export default function EditPostClient({
                 {!TYPE_OPTIONS[post.lang].some(([value]) => value === type) && (
                   <option value={type}>Keep current category</option>
                 )}
-                {TYPE_OPTIONS[post.lang].map(([value, label]) => (
+                {(nepaliOnly
+                  ? TYPE_OPTIONS.ne.filter(([val]) => val !== 'NEPALI_AIN_KANUN' || val === type)
+                  : TYPE_OPTIONS[post.lang]
+                ).map(([value, label]) => (
                   <option key={value} value={value}>{label}</option>
                 ))}
               </select>
             </div>
+
+            {supportsPdfAndWritten && (
+              <div className="rounded-xl border border-accent/20 bg-accent/5 p-3 text-xs text-navy dark:text-zinc-200 leading-relaxed">
+                <strong>मुख्य फैसला / नजिरहरु:</strong> तपाईंले <strong>लेख (Written)</strong> मात्र, <strong>PDF</strong> मात्र (तलबाट अपलोड गर्नुहोस्), वा <strong>दुवै</strong> राख्न सक्नुहुन्छ।
+              </div>
+            )}
+
+            {post.lang === 'ne' && (
+              <p className="text-xs text-text-muted">
+                ऐन तथा कानून (PDF Only)?{' '}
+                <Link href="/admin/nepali/acts/new" className="font-bold text-accent hover:underline">
+                  नेपाली ऐन तथा कानूनमा PDF अपलोड गर्नुहोस् &rarr;
+                </Link>
+              </p>
+            )}
           </div>
+
+          {supportsPdfAndWritten && (
+            <PostPdfPanel
+              lang={post.lang}
+              onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, post.lang))}
+            />
+          )}
 
           <FeaturedImagePanel
             lang={post.lang}
@@ -368,10 +403,12 @@ export default function EditPostClient({
             uploadBlockedReason={uploadBlockedReason}
           />
 
-          <PostPdfPanel
-            lang={post.lang}
-            onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, post.lang))}
-          />
+          {!supportsPdfAndWritten && (
+            <PostPdfPanel
+              lang={post.lang}
+              onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, post.lang))}
+            />
+          )}
 
         </div>
       </form>

@@ -14,7 +14,7 @@ vi.mock('@/modules/admin/admin-user.actions', () => ({
   deleteUserAction: vi.fn(),
 }));
 
-import UsersClient, { AdminUserRow } from '../UsersClient';
+import UsersClient, { AdminUserRow, filterUsers } from '../UsersClient';
 
 describe('UsersClient Avatar & User List', () => {
   const usersWithGoogleAvatars: AdminUserRow[] = [
@@ -34,6 +34,24 @@ describe('UsersClient Avatar & User List', () => {
       image: null,
       nickname: null,
       role: Role.USER,
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'admin-1',
+      email: 'admin@entertainlawyers.com',
+      name: 'Chief Admin',
+      image: null,
+      nickname: 'chief',
+      role: Role.ADMIN,
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'editor-1',
+      email: 'editor@entertainlawyers.com',
+      name: 'Legal Editor',
+      image: null,
+      nickname: 'legal-ed',
+      role: Role.EDITOR,
       createdAt: new Date().toISOString(),
     },
   ];
@@ -56,5 +74,32 @@ describe('UsersClient Avatar & User List', () => {
     expect(html).toContain('nikhilkumarchaudhary07@gmail.com');
     // First letter of email 'n' capitalized -> 'N'
     expect(html).toContain('>N</span>');
+  });
+
+  it('renders search input and role filter buttons with counts', () => {
+    const html = renderToStaticMarkup(
+      <UsersClient initialUsers={usersWithGoogleAvatars} currentUserId="admin-user-id" />
+    );
+
+    expect(html).toContain('aria-label="Search users"');
+    expect(html).toContain('All');
+    expect(html).toContain('(4)');
+    expect(html).toContain('Admin');
+    expect(html).toContain('(1)');
+    expect(html).toContain('Editor');
+    expect(html).toContain('User');
+    expect(html).toContain('(2)');
+  });
+
+  it('filters users by role and search query (name, email, nickname)', () => {
+    expect(filterUsers(usersWithGoogleAvatars, '', 'ALL')).toHaveLength(4);
+    expect(filterUsers(usersWithGoogleAvatars, '', Role.ADMIN).map((u) => u.id)).toEqual(['admin-1']);
+    expect(filterUsers(usersWithGoogleAvatars, '', Role.EDITOR).map((u) => u.id)).toEqual(['editor-1']);
+    expect(filterUsers(usersWithGoogleAvatars, '', Role.USER)).toHaveLength(2);
+
+    expect(filterUsers(usersWithGoogleAvatars, 'bhumi', 'ALL').map((u) => u.id)).toEqual(['user-google-1']);
+    expect(filterUsers(usersWithGoogleAvatars, 'LEGAL-ED', 'ALL').map((u) => u.id)).toEqual(['editor-1']);
+    expect(filterUsers(usersWithGoogleAvatars, 'nikhilkumar', Role.USER).map((u) => u.id)).toEqual(['user-no-avatar']);
+    expect(filterUsers(usersWithGoogleAvatars, 'nikhilkumar', Role.ADMIN)).toHaveLength(0);
   });
 });

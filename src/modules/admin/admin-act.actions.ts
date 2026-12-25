@@ -6,10 +6,10 @@ import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
 import { ContentStatus, Role } from '@prisma/client';
 import { slugify, slugifyWithFallback, withUniqueSlug } from '@/lib/slug';
-import { ACT_CATEGORIES, ActCategoryValue } from '@/modules/acts/act.constants';
+import { ALL_ACT_CATEGORIES, ActCategoryValue, isNepaliActCategory } from '@/modules/acts/act.constants';
 import { isSafeAssetUrl, SAFE_ASSET_URL_MESSAGE } from '@/lib/url-validation';
 
-const categoryValues = ACT_CATEGORIES.map((c) => c.value) as [ActCategoryValue, ...ActCategoryValue[]];
+const categoryValues = ALL_ACT_CATEGORIES.map((c) => c.value) as [ActCategoryValue, ...ActCategoryValue[]];
 
 const actBaseSchema = {
   title: z.string().min(2, 'Title is required (min 2 characters)'),
@@ -41,7 +41,17 @@ const slugIsTaken = (excludeId?: string) => async (slug: string) => {
 const revalidateActRoutes = () => {
   revalidatePath('/acts-and-laws');
   revalidatePath('/admin/acts');
+  revalidatePath('/nepali');
+  revalidatePath('/nepali/ain-kanun');
+  revalidatePath('/admin/nepali');
+  revalidatePath('/admin/nepali/acts');
 };
+
+function assertNepaliPdfPresent(category: string, documentUrl?: string | null) {
+  if (isNepaliActCategory(category) && !documentUrl?.trim()) {
+    throw new UserFacingError('Nepali ऐन तथा कानून requires a PDF document upload or PDF URL.');
+  }
+}
 
 export const createActAction = createSafeAction(async (args: z.input<typeof createActSchema>, session) => {
   if (session.role !== Role.ADMIN && session.role !== Role.EDITOR) {
@@ -54,6 +64,8 @@ export const createActAction = createSafeAction(async (args: z.input<typeof crea
   }
 
   const input = parsed.data;
+  assertNepaliPdfPresent(input.category, input.documentUrl);
+
   const baseSlug = slugify(input.slug ?? '') || slugifyWithFallback(input.title, 'act');
 
   const act = await withUniqueSlug(baseSlug, slugIsTaken(), (slug) =>
@@ -87,6 +99,8 @@ export const updateActAction = createSafeAction(async (args: z.input<typeof upda
   }
 
   const input = parsed.data;
+  assertNepaliPdfPresent(input.category, input.documentUrl);
+
   const existing = await prisma.actLaw.findUnique({
     where: { id: input.id },
   });

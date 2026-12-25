@@ -18,7 +18,10 @@ export default async function ActsAndLawsPage() {
   let acts: ActItem[] = [];
   try {
     acts = await prisma.actLaw.findMany({
-      where: { status: 'PUBLISHED' },
+      where: {
+        status: 'PUBLISHED',
+        NOT: { category: { startsWith: 'NE_' } },
+      },
       orderBy: { title: 'asc' },
       select: {
         id: true,

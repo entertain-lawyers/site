@@ -28,7 +28,7 @@ const POST_TYPE_LABELS: Record<string, string> = {
   PERSONALITY: 'PERSONALITY',
   NEPALI_SAMANYA_SAMACHAR: 'सामान्य समाचार',
   NEPALI_ADALAT_SAMACHAR: 'अदालत समाचार',
-  NEPALI_MUKHYA_SAMACHAR: 'मुख्य समाचार',
+  NEPALI_MUKHYA_SAMACHAR: 'मुख्य फैसला',
   NEPALI_NAJIRHARU: 'नजिरहरु',
   NEPALI_AIN_KANUN: 'ऐन तथा कानून',
   NEPALI_BLOG_BICHAR: 'ब्लग, बिचार, अन्य',
@@ -45,14 +45,18 @@ const ENGLISH_POST_TYPES: Array<[PostType, string]> = [
 const NEPALI_POST_TYPES: Array<[PostType, string]> = [
   ['NEPALI_SAMANYA_SAMACHAR', 'सामान्य समाचार (General News)'],
   ['NEPALI_ADALAT_SAMACHAR', 'अदालत समाचार (Court News)'],
-  ['NEPALI_MUKHYA_SAMACHAR', 'मुख्य समाचार (Major Decisions)'],
-  ['NEPALI_NAJIRHARU', 'नजिरहरु (Precedents)'],
-  ['NEPALI_AIN_KANUN', 'ऐन तथा कानून (Acts & Laws)'],
+  ['NEPALI_MUKHYA_SAMACHAR', 'मुख्य फैसला (Major Decisions — Written / PDF)'],
+  ['NEPALI_NAJIRHARU', 'नजिरहरु (Precedents — Written / PDF)'],
+  ['NEPALI_AIN_KANUN', 'ऐन तथा कानून (Legacy WP Post)'],
   ['NEPALI_BLOG_BICHAR', 'ब्लग, बिचार, अन्य (Blog & Opinion)'],
 ];
 
 export default function NewPostClient({
   defaultLang = 'en',
+  defaultType,
+  nepaliOnly = false,
+  backHref,
+  editBasePath = '/admin/posts',
   canSave = true,
   uploadBlockedReasons = { en: null, ne: null },
   authors = [],
@@ -60,6 +64,10 @@ export default function NewPostClient({
   defaultAuthorId = '',
 }: {
   defaultLang?: 'en' | 'ne';
+  defaultType?: PostType;
+  nepaliOnly?: boolean;
+  backHref?: string;
+  editBasePath?: string;
   canSave?: boolean;
   uploadBlockedReasons?: Record<'en' | 'ne', string | null>;
   authors?: AuthorOption[];
@@ -70,9 +78,12 @@ export default function NewPostClient({
   const [error, setError] = useState('');
   const [publishedPost, setPublishedPost] = useState<{ id: string; url?: string; isPublished: boolean } | null>(null);
 
+  const resolvedBackHref =
+    backHref ?? (nepaliOnly ? '/admin/nepali/posts' : defaultLang === 'ne' ? '/admin/posts?lang=ne' : '/admin/posts');
+
   const [title, setTitle] = useState('');
   const [type, setType] = useState<PostType>(
-    defaultLang === 'ne' ? 'NEPALI_SAMANYA_SAMACHAR' : 'NEWS'
+    defaultType || (defaultLang === 'ne' || nepaliOnly ? 'NEPALI_SAMANYA_SAMACHAR' : 'NEWS')
   );
   const [content, setContent] = useState('');
   const [isPublished, setIsPublished] = useState(false);
@@ -141,8 +152,8 @@ export default function NewPostClient({
     e.preventDefault();
     // Quill's semantic HTML renders an empty editor as <p></p>, so tag-strip
     // instead of string-comparing. An image-only note still counts.
-    if (!htmlToText(content) && !/<img\b/i.test(content)) {
-      setError('Content cannot be empty');
+    if (!htmlToText(content) && !/<img\b/i.test(content) && !/<a\b[^>]*href=/i.test(content)) {
+      setError('Content cannot be empty (write text or attach a PDF/image).');
       return;
     }
 
@@ -172,7 +183,8 @@ export default function NewPostClient({
 
       // Update URL to edit mode so continuing to edit doesn't duplicate the post
       if (typeof window !== 'undefined') {
-        window.history.replaceState(null, '', `/admin/posts/${res.data.id}/edit?lang=${lang}`);
+        const suffix = editBasePath === '/admin/posts' ? `?lang=${lang}` : '';
+        window.history.replaceState(null, '', `${editBasePath}/${res.data.id}/edit${suffix}`);
       }
     } catch (err) {
       setError((err as Error).message || 'An unexpected error occurred');
@@ -180,16 +192,20 @@ export default function NewPostClient({
     }
   };
 
+  const supportsPdfAndWritten = type === 'NEPALI_MUKHYA_SAMACHAR' || type === 'NEPALI_NAJIRHARU';
+
   return (
     <div className="admin-editor-page py-10 px-4 sm:px-6 lg:px-8 max-w-[1360px] mx-auto w-full flex-1 flex flex-col min-h-[calc(100vh-2.5rem)]">
       <div className="mb-10 shrink-0">
-        <Link href="/admin/posts" className="inline-flex items-center text-sm font-bold text-text-secondary hover:text-accent mb-6 transition-colors group">
+        <Link href={resolvedBackHref} className="inline-flex items-center text-sm font-bold text-text-secondary hover:text-accent mb-6 transition-colors group">
           <svg className="w-4 h-4 mr-2 transform group-hover:-translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
-          Back to Posts
+          {nepaliOnly ? 'Back to Nepali Posts (नेपाली लेख)' : 'Back to Posts'}
         </Link>
-        <h1 className="text-3xl font-extrabold text-navy dark:text-white tracking-tight">Create New Post</h1>
+        <h1 className="text-3xl font-extrabold text-navy dark:text-white tracking-tight">
+          {nepaliOnly ? 'नयाँ नेपाली सामग्री थप्नुहोस् (Create Nepali Post)' : 'Create New Post'}
+        </h1>
       </div>
 
       {!canSave && <WordPressCredentialsNotice />}
@@ -224,10 +240,10 @@ export default function NewPostClient({
                 </a>
               )}
               <Link
-                href="/admin/posts"
+                href={resolvedBackHref}
                 className="inline-flex items-center px-4 py-2 rounded-xl text-sm font-bold border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 text-navy dark:text-white hover:border-accent transition-colors"
               >
-                Back to Posts
+                {nepaliOnly ? 'Back to Nepali Posts' : 'Back to Posts'}
               </Link>
             </div>
           </div>
@@ -333,7 +349,7 @@ export default function NewPostClient({
             </p>
           </div>
 
-          <div className="bg-slate-50 dark:bg-zinc-950 p-6 rounded-2xl border border-black/5 dark:border-white/5 space-y-6">
+          <div className="bg-slate-50 dark:bg-zinc-950 p-6 rounded-2xl border border-black/5 dark:border-white/5 space-y-4">
             <h3 className="font-bold text-navy dark:text-white border-b border-black/5 dark:border-white/10 pb-3">Format</h3>
             <div>
               <label htmlFor="type" className="block text-sm font-bold text-navy dark:text-white mb-2">Post Type</label>
@@ -344,7 +360,11 @@ export default function NewPostClient({
                 onChange={(e) => changeType(e.target.value as PostType)}
                 className="block w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 px-4 py-3 text-navy dark:text-white shadow-sm focus:border-accent focus:ring-1 focus:ring-accent transition-colors sm:text-sm font-medium"
               >
-                {defaultLang === 'ne' ? (
+                {nepaliOnly ? (
+                  NEPALI_POST_TYPES.filter(([val]) => val !== 'NEPALI_AIN_KANUN').map(([val, label]) => (
+                    <option key={val} value={val}>{label}</option>
+                  ))
+                ) : defaultLang === 'ne' ? (
                   <>
                     <optgroup label="Nepali Posts (नेपाली)">
                       {NEPALI_POST_TYPES.map(([val, label]) => (
@@ -373,7 +393,29 @@ export default function NewPostClient({
                 )}
               </select>
             </div>
+
+            {supportsPdfAndWritten && (
+              <div className="rounded-xl border border-accent/20 bg-accent/5 p-3 text-xs text-navy dark:text-zinc-200 leading-relaxed">
+                <strong>मुख्य फैसला / नजिरहरु:</strong> तपाईंले <strong>लेख (Written)</strong> मात्र, <strong>PDF</strong> मात्र (तलबाट अपलोड गर्नुहोस्), वा <strong>दुवै</strong> राख्न सक्नुहुन्छ।
+              </div>
+            )}
+
+            {lang === 'ne' && (
+              <p className="text-xs text-text-muted">
+                ऐन तथा कानून (PDF Only)?{' '}
+                <Link href="/admin/nepali/acts/new" className="font-bold text-accent hover:underline">
+                  नेपाली ऐन तथा कानूनमा PDF अपलोड गर्नुहोस् &rarr;
+                </Link>
+              </p>
+            )}
           </div>
+
+          {supportsPdfAndWritten && (
+            <PostPdfPanel
+              lang={lang}
+              onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, lang))}
+            />
+          )}
 
           <FeaturedImagePanel
             lang={lang}
@@ -383,10 +425,12 @@ export default function NewPostClient({
             notice={featuredNotice}
           />
 
-          <PostPdfPanel
-            lang={lang}
-            onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, lang))}
-          />
+          {!supportsPdfAndWritten && (
+            <PostPdfPanel
+              lang={lang}
+              onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, lang))}
+            />
+          )}
 
         </div>
       </form>

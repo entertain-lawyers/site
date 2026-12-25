@@ -20,6 +20,7 @@ interface PostActionDropdownProps {
   role: string;
   wpAdminBase: { en: string; ne: string };
   busy: boolean;
+  editBasePath?: string;
   onUpdateStatus: (
     id: string,
     action: 'PUBLISH' | 'DRAFT' | 'TRASH' | 'DELETE_PERMANENTLY',
@@ -33,6 +34,7 @@ export default function PostActionDropdown({
   role,
   wpAdminBase,
   busy,
+  editBasePath = '/admin/posts',
   onUpdateStatus,
   onDeleteSingle,
 }: PostActionDropdownProps) {
@@ -90,7 +92,7 @@ export default function PostActionDropdown({
         >
           {canEdit && (
             <Link
-              href={`/admin/posts/${post.id}/edit?lang=${post.lang}`}
+              href={`${editBasePath}/${post.id}/edit${editBasePath === '/admin/posts' ? `?lang=${post.lang}` : ''}`}
               role="menuitem"
               onClick={() => setIsOpen(false)}
               className="flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-navy dark:text-white hover:bg-slate-100 dark:hover:bg-zinc-700/60 transition-colors"

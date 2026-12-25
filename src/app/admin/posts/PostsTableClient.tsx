@@ -31,10 +31,12 @@ export default function PostsTableClient({
   posts,
   role,
   wpAdminBase,
+  editBasePath = '/admin/posts',
 }: {
   posts: AdminPostRow[];
   role: string;
   wpAdminBase: { en: string; ne: string };
+  editBasePath?: string;
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -241,6 +243,7 @@ export default function PostsTableClient({
                         role={role}
                         wpAdminBase={wpAdminBase}
                         busy={busy}
+                        editBasePath={editBasePath}
                         onUpdateStatus={updateSingleStatus}
                         onDeleteSingle={handleDeleteSingle}
                       />
@@ -253,7 +256,16 @@ export default function PostsTableClient({
                   <td className="px-4 py-5 whitespace-nowrap text-sm font-medium text-text-secondary">
                     <span className="inline-flex items-center gap-1.5">
                       <span className={`w-1.5 h-1.5 rounded-full ${typeDot(post.type)}`} />
-                      {post.type === 'UNKNOWN' ? (post.categories || 'Uncategorized') : post.type.replace('NEPALI_', 'NEPALI: ').replace(/_/g, ' ')}
+                      {post.type === 'UNKNOWN'
+                        ? post.categories || 'Uncategorized'
+                        : ({
+                            NEPALI_SAMANYA_SAMACHAR: 'सामान्य समाचार',
+                            NEPALI_ADALAT_SAMACHAR: 'अदालत समाचार',
+                            NEPALI_MUKHYA_SAMACHAR: 'मुख्य फैसला',
+                            NEPALI_NAJIRHARU: 'नजिरहरु',
+                            NEPALI_AIN_KANUN: 'ऐन तथा कानून',
+                            NEPALI_BLOG_BICHAR: 'ब्लग, बिचार',
+                          } as Record<string, string>)[post.type] || post.type.replace(/_/g, ' ')}
                     </span>
                   </td>
                   <td className="px-4 py-5 whitespace-nowrap text-sm font-medium text-text-secondary">

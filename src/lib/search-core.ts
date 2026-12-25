@@ -7,7 +7,7 @@ import {
   WordPressLanguage,
 } from '@/lib/wordpress';
 import { searchMatches, searchScore } from '@/lib/translit-search';
-import { ACT_CATEGORIES } from '@/modules/acts/act.constants';
+import { ALL_ACT_CATEGORIES, isNepaliActCategory } from '@/modules/acts/act.constants';
 import { rateLimit } from '@/lib/rate-limit';
 import { geminiEmbed, isAiEnabled } from '@/lib/ai/gemini';
 import { normalizeSearchQuery } from '@/lib/ai/normalize';
@@ -501,20 +501,25 @@ export async function runSearch(q: string, ip: string): Promise<SearchResponse> 
           }))
       : [];
 
-  const actCategoryLabels = new Map<string, string>(ACT_CATEGORIES.map((c) => [c.value, c.label]));
+  const actCategoryLabels = new Map<string, string>(
+    ALL_ACT_CATEGORIES.map((c) => [c.value, 'shortLabel' in c ? c.shortLabel : c.label])
+  );
 
   const actHits: SearchHit[] =
     acts.status === 'fulfilled'
       ? acts.value
           .filter((a) => searchMatches(a.title, q) || (a.titleEn ? searchMatches(a.titleEn, q) : false))
           .slice(0, 6)
-          .map((a) => ({
-            id: a.id,
-            title: a.titleEn?.trim() || a.title,
-            meta: actCategoryLabels.get(a.category) ?? a.category,
-            url: `/acts-and-laws`,
-            category: 'act',
-          }))
+          .map((a) => {
+            const isNepali = isNepaliActCategory(a.category);
+            return {
+              id: a.id,
+              title: isNepali ? a.title : a.titleEn?.trim() || a.title,
+              meta: actCategoryLabels.get(a.category) ?? a.category,
+              url: isNepali ? `/nepali/ain-kanun` : `/acts-and-laws`,
+              category: 'act',
+            };
+          })
       : [];
 
   // Static site pages (about, contact, pricing…) benefit from search too.

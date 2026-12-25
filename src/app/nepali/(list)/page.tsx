@@ -34,7 +34,7 @@ export const revalidate = 3600;
 
 export default async function NepaliLandingPage() {
   const wpRes = await getWordPressPosts({
-    categories: [58, 56, 61],
+    categories: [58, 56, 57, 63, 61],
     status: 'publish',
     lang: 'ne',
     perPage: 10,
@@ -49,7 +49,9 @@ export default async function NepaliLandingPage() {
   const recentPosts = wpRes.data.map((p) => {
     let mappedType = 'NEPALI_SAMANYA_SAMACHAR';
     if (p.categories.includes(56)) mappedType = 'NEPALI_ADALAT_SAMACHAR';
+    else if (p.categories.includes(57) || p.categories.includes(79)) mappedType = 'NEPALI_NAJIRHARU';
     else if (p.categories.includes(61) || p.categories.includes(60)) mappedType = 'NEPALI_BLOG_BICHAR';
+    else if (p.categories.includes(63)) mappedType = 'NEPALI_MUKHYA_SAMACHAR';
 
     const authorInfo = resolvedAuthors.get(String(p.id));
     return {
@@ -73,6 +75,7 @@ export default async function NepaliLandingPage() {
     switch (type) {
       case 'NEPALI_SAMANYA_SAMACHAR': return 'सामान्य समाचार';
       case 'NEPALI_ADALAT_SAMACHAR': return 'अदालत समाचार';
+      case 'NEPALI_NAJIRHARU': return 'नजिरहरु';
       case 'NEPALI_BLOG_BICHAR': return 'ब्लग, बिचार';
       case 'NEPALI_MUKHYA_SAMACHAR': return 'मुख्य फैसला';
       default: return 'समाचार';

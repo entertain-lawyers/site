@@ -18,7 +18,9 @@ export default async function AdminActsPage({
 
   const { q, category, status } = await searchParams;
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = {
+    NOT: { category: { startsWith: 'NE_' } },
+  };
 
   if (category && category !== 'ALL') {
     where.category = category;

@@ -13,7 +13,8 @@ import {
   STUDY_MATERIAL_LOGIN_REASON,
 } from '@/lib/callback-url';
 import { AnimatePresence, Appear, MotionButton } from '@/components/motion/primitives';
-import { clearClientSessionCache } from '@/hooks/use-client-session';
+import { clearClientSessionStorage } from '@/hooks/use-client-session';
+import { setLoggedInHintCookie } from '@/lib/client-session-cookie';
 
 /** Same-origin absolute URL → path; anything else → null (rejected). */
 function toRelative(url: string): string | null {
@@ -64,7 +65,10 @@ export default function LoginPage() {
     fetch('/api/auth/session', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((session) => {
-        if (!cancelled && session?.user) window.location.replace(callbackUrl);
+        if (!cancelled && session?.user) {
+          setLoggedInHintCookie();
+          window.location.replace(callbackUrl);
+        }
       })
       .catch(() => {});
     return () => {
@@ -109,7 +113,10 @@ export default function LoginPage() {
 
       // NextAuth already restricts result.url to this origin; validate it
       // again so neither branch can send the user off-site.
-      clearClientSessionCache();
+      // Only clear cached sessionStorage (never delete el_logged_in on login!),
+      // and ensure the hint cookie is set so public pages hydrate immediately.
+      clearClientSessionStorage();
+      setLoggedInHintCookie();
       window.location.href = safeCallbackUrl(result.url ? toRelative(result.url) : null, callbackUrl);
     } catch (err: any) {
       setError(err?.message || 'Failed to sign in. Please try again.');
@@ -386,6 +393,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => {
                   setLoading(true);
+                  clearClientSessionStorage();
                   signIn('google', { callbackUrl, redirect: true });
                 }}
                 disabled={loading}

@@ -82,4 +82,30 @@ describe('ActsAndLawsClient Component Suite', () => {
 
     expect(html).toContain('No acts or laws found');
   });
+
+  it('renders Nepali ऐन तथा कानून repository when lang="ne"', () => {
+    const nepaliActs: ActItem[] = [
+      {
+        id: 'ne-1',
+        title: 'नेपालको संविधान, २०७२',
+        titleEn: null,
+        slug: 'nepal-constitution-2072',
+        category: 'NE_CONSTITUTION',
+        description: null,
+        documentUrl: '/api/media/editorial/acts/2026-12-25-samvidhan.pdf',
+        fileSize: 2048000,
+        publishDate: null,
+        status: 'PUBLISHED',
+      },
+    ];
+
+    const html = renderToStaticMarkup(<ActsAndLawsClient initialActs={nepaliActs} lang="ne" />);
+
+    expect(html).toContain('ऐन तथा कानून');
+    expect(html).toContain('नेपालको संविधान, २०७२');
+    expect(html).toContain('संविधान');
+    expect(html).toContain('हेर्नुहोस्');
+    expect(html).toContain('डाउनलोड');
+    expect(html).toContain('/nepali');
+  });
 });

@@ -9,6 +9,8 @@ import { resolvePostAuthorForDisplay } from '@/lib/post-author';
 import { getPublishedNepaliPost } from './validate';
 import AuthorBioTrigger from '@/components/author/AuthorBioTrigger';
 import { maybeRedirectFromRules } from '@/lib/redirects';
+import { extractPdfUrlsFromHtml } from '@/lib/post-pdf';
+import { FileText, Eye, Download } from 'lucide-react';
 
 export const revalidate = 3600;
 
@@ -67,11 +69,13 @@ export default async function NepaliPostDetailPage({ params }: { params: Promise
     featuredImage: wpPost._embedded?.['wp:featuredmedia']?.[0]?.source_url || null
   };
 
+  const pdfUrls = extractPdfUrlsFromHtml(post.content);
+
   const getTypeLabel = (type: string) => {
     switch (type) {
       case 'NEPALI_SAMANYA_SAMACHAR': return 'सामान्य समाचार';
       case 'NEPALI_ADALAT_SAMACHAR': return 'अदालत समाचार';
-      case 'NEPALI_MUKHYA_SAMACHAR': return 'मुख्य समाचार';
+      case 'NEPALI_MUKHYA_SAMACHAR': return 'मुख्य फैसला';
       case 'NEPALI_NAJIRHARU': return 'नजिरहरु';
       case 'NEPALI_AIN_KANUN': return 'ऐन तथा कानून';
       case 'NEPALI_BLOG_BICHAR': return 'ब्लग, बिचार';
@@ -157,6 +161,48 @@ export default async function NepaliPostDetailPage({ params }: { params: Promise
           <div className="w-full mb-10 overflow-hidden rounded-2xl shadow-sm border border-black/5 dark:border-white/5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={post.featuredImage} alt={post.title} className="w-full aspect-[1200/630] object-cover object-center" loading="eager" fetchPriority="high" decoding="async" />
+          </div>
+        )}
+
+        {pdfUrls.length > 0 && (
+          <div className="mb-8 rounded-2xl border border-accent/20 bg-accent/[0.04] dark:bg-accent/10 p-5 space-y-3 font-nepali">
+            <div className="flex items-center gap-2 text-sm font-bold text-navy dark:text-white">
+              <FileText className="h-4 w-4 text-accent" aria-hidden="true" />
+              <span>कागजात PDF (Document Attachment)</span>
+            </div>
+            <div className="space-y-2.5">
+              {pdfUrls.map((pdfUrl, idx) => (
+                <div
+                  key={pdfUrl}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-white dark:bg-zinc-900 border border-black/5 dark:border-white/10 p-3.5"
+                >
+                  <span className="text-sm font-bold text-navy dark:text-white truncate">
+                    {pdfUrls.length > 1 ? `दस्तावेज PDF #${idx + 1}` : `${post.title} (PDF)`}
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <a
+                      href={pdfUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-black/10 dark:border-white/10 bg-slate-50 dark:bg-zinc-800 text-xs font-bold text-navy dark:text-white hover:border-accent hover:text-accent transition-colors"
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>हेर्नुहोस्</span>
+                    </a>
+                    <a
+                      href={pdfUrl}
+                      download
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent text-xs font-bold text-white hover:bg-accent-hover transition-colors"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>डाउनलोड</span>
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

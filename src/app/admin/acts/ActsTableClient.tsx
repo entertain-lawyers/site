@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { FileText, ExternalLink, Trash2, Loader2 } from 'lucide-react';
 import { deleteActAction, bulkDeleteActsAction } from '@/modules/admin/admin-act.actions';
-import { ACT_CATEGORIES } from '@/modules/acts/act.constants';
+import { ALL_ACT_CATEGORIES } from '@/modules/acts/act.constants';
 
 export interface ActRow {
   id: string;
@@ -17,19 +17,30 @@ export interface ActRow {
   status: string;
 }
 
-/** English-only display: prefer titleEn, else strip the Devanagari parenthetical. */
-function displayTitle(act: ActRow): string {
+/** English-only display on English admin; full title on Nepali admin. */
+function displayTitle(act: ActRow, isNepali: boolean): string {
+  if (isNepali) return act.title.trim();
   if (act.titleEn && act.titleEn.trim()) return act.titleEn.trim();
   return act.title.replace(/\s*\([^()]*[\u0900-\u097F][^()]*\)\s*/gu, '').trim();
 }
 
-export default function ActsTableClient({ acts }: { acts: ActRow[] }) {
+export default function ActsTableClient({
+  acts,
+  lang = 'en',
+}: {
+  acts: ActRow[];
+  lang?: 'en' | 'ne';
+}) {
+  const isNepali = lang === 'ne';
+  const editBasePath = isNepali ? '/admin/nepali/acts' : '/admin/acts';
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const categoryMap = new Map<string, string>(ACT_CATEGORIES.map((c) => [c.value, c.label]));
+  const categoryMap = new Map<string, string>(
+    ALL_ACT_CATEGORIES.map((c) => [c.value, 'shortLabel' in c ? c.shortLabel : c.label])
+  );
 
   const allSelected = acts.length > 0 && selected.size === acts.length;
 
@@ -168,9 +179,9 @@ export default function ActsTableClient({ acts }: { acts: ActRow[] }) {
                 <td className="px-6 py-4">
                   <div className="min-w-[240px]">
                     <p className="text-sm font-bold text-navy dark:text-white leading-snug">
-                      {displayTitle(act)}
+                      {displayTitle(act, isNepali)}
                     </p>
-                    {act.titleEn && act.titleEn.trim() !== displayTitle(act) && (
+                    {act.titleEn && act.titleEn.trim() !== displayTitle(act, isNepali) && (
                       <p className="text-xs text-text-muted mt-0.5">{act.titleEn}</p>
                     )}
                     <p className="text-[11px] font-mono text-text-muted mt-1 opacity-75">
@@ -215,7 +226,7 @@ export default function ActsTableClient({ acts }: { acts: ActRow[] }) {
                 <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                   <div className="flex items-center justify-end gap-2">
                     <Link
-                      href={`/admin/acts/${act.id}/edit`}
+                      href={`${editBasePath}/${act.id}/edit`}
                       className="inline-flex items-center px-3 py-1.5 border border-black/5 dark:border-white/5 rounded-lg text-xs font-bold text-navy dark:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
                     >
                       Edit

@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Role } from '@prisma/client';
+import { Search, X } from 'lucide-react';
 import { createUserAction, deleteUserAction } from '@/modules/admin/admin-user.actions';
 import { getActionErrorMessage } from '@/lib/client-action-utils';
 import { useRouter } from 'next/navigation';
@@ -44,9 +45,30 @@ export interface AdminUserRow {
   createdAt: string | Date;
 }
 
+export type RoleFilter = 'ALL' | Role;
+
+export function filterUsers(
+  users: AdminUserRow[],
+  searchQuery: string,
+  roleFilter: RoleFilter
+): AdminUserRow[] {
+  const q = searchQuery.trim().toLowerCase();
+  return users.filter((u) => {
+    if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+    if (!q) return true;
+    return (
+      u.email.toLowerCase().includes(q) ||
+      (u.name ? u.name.toLowerCase().includes(q) : false) ||
+      (u.nickname ? u.nickname.toLowerCase().includes(q) : false)
+    );
+  });
+}
+
 export default function UsersClient({ initialUsers, currentUserId }: { initialUsers: AdminUserRow[], currentUserId: string }) {
   const router = useRouter();
   const [users, setUsers] = useState(initialUsers);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const [prevInitialUsers, setPrevInitialUsers] = useState(initialUsers);
@@ -54,6 +76,21 @@ export default function UsersClient({ initialUsers, currentUserId }: { initialUs
     setPrevInitialUsers(initialUsers);
     setUsers(initialUsers);
   }
+
+  const roleCounts = useMemo(() => {
+    const counts = { ALL: users.length, ADMIN: 0, EDITOR: 0, USER: 0 };
+    for (const u of users) {
+      if (u.role === Role.ADMIN) counts.ADMIN += 1;
+      else if (u.role === Role.EDITOR) counts.EDITOR += 1;
+      else counts.USER += 1;
+    }
+    return counts;
+  }, [users]);
+
+  const filteredUsers = useMemo(
+    () => filterUsers(users, searchQuery, roleFilter),
+    [users, searchQuery, roleFilter]
+  );
 
   // Form state
   const [email, setEmail] = useState('');
@@ -141,61 +178,134 @@ export default function UsersClient({ initialUsers, currentUserId }: { initialUs
         </button>
       </div>
 
+      {/* Search & Role Filter Bar */}
+      <div className="mb-6 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-black/5 dark:border-white/5 shadow-sm">
+        <div className="relative flex-1 max-w-md">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" aria-hidden="true" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by name, email, or nickname..."
+            aria-label="Search users"
+            className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-black/10 dark:border-white/10 bg-slate-50 dark:bg-zinc-950 text-sm text-navy dark:text-white focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-text-muted hover:text-navy dark:hover:text-white"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by role">
+          {(
+            [
+              { value: 'ALL', label: 'All', count: roleCounts.ALL },
+              { value: Role.ADMIN, label: 'Admin', count: roleCounts.ADMIN },
+              { value: Role.EDITOR, label: 'Editor', count: roleCounts.EDITOR },
+              { value: Role.USER, label: 'User', count: roleCounts.USER },
+            ] as const
+          ).map((option) => {
+            const active = roleFilter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setRoleFilter(option.value)}
+                aria-pressed={active}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
+                  active
+                    ? 'bg-accent text-white shadow-sm'
+                    : 'bg-slate-100 dark:bg-zinc-800 text-text-secondary hover:text-navy dark:hover:text-white'
+                }`}
+              >
+                {option.label} <span className="opacity-80 tabular-nums">({option.count})</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-sm border border-black/5 dark:border-white/5 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-black/5 dark:divide-white/5">
             <thead className="bg-slate-50/80 dark:bg-zinc-900/80">
               <tr>
-                <th className="px-8 py-4 text-left text-xs font-bold text-text-muted uppercase">User</th>
-                <th className="px-8 py-4 text-left text-xs font-bold text-text-muted uppercase">Role</th>
-                <th className="px-8 py-4 text-left text-xs font-bold text-text-muted uppercase">Joined</th>
-                <th className="px-8 py-4 text-right text-xs font-bold text-text-muted uppercase">Actions</th>
+                <th className="px-4 sm:px-6 lg:px-8 py-4 text-left text-xs font-bold text-text-muted uppercase">User</th>
+                <th className="px-4 sm:px-6 lg:px-8 py-4 text-left text-xs font-bold text-text-muted uppercase">Role</th>
+                <th className="px-4 sm:px-6 lg:px-8 py-4 text-left text-xs font-bold text-text-muted uppercase">Joined</th>
+                <th className="px-4 sm:px-6 lg:px-8 py-4 text-right text-xs font-bold text-text-muted uppercase">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-black/5 dark:divide-white/5">
-              {users.map(user => (
-                <tr key={user.id} className="hover:bg-slate-50 dark:hover:bg-zinc-800/50">
-                  <td className="px-8 py-5">
-                    <div className="flex items-center gap-4">
-                      <Avatar image={user.image} label={user.name || user.email} />
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-navy dark:text-white truncate">{user.name || user.email}</div>
-                        {(user.name || user.nickname) && (
-                          <div className="text-xs text-text-secondary truncate">{user.email}</div>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-8 py-5">
-                    <span className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                      user.role === 'ADMIN' ? 'bg-red-50 text-red-700 border-red-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40' :
-                      user.role === 'EDITOR' ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/40' :
-                      'bg-slate-100 text-slate-700 border-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-white/10'
-                    }`}>
-                      {user.role}
-                    </span>
-                  </td>
-                  <td className="px-8 py-5 text-sm text-text-secondary">
-                    {new Date(user.createdAt).toLocaleDateString()}
-                  </td>
-                  <td className="px-8 py-5 text-right">
-                    <Link
-                      href={`/admin/users/${user.id}/edit`}
-                      className="text-accent hover:text-accent/80 font-medium text-sm min-h-[44px] inline-flex items-center mr-4"
-                    >
-                      Edit
-                    </Link>
-                    {user.id !== currentUserId && (
+              {filteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-4 sm:px-6 lg:px-8 py-12 text-center">
+                    <p className="text-sm font-semibold text-text-secondary">No users match your search or role filter.</p>
+                    {(searchQuery || roleFilter !== 'ALL') && (
                       <button
-                        onClick={() => handleDelete(user.id)}
-                        className="text-red-500 hover:text-red-600 font-medium text-sm min-h-[44px] inline-flex items-center"
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setRoleFilter('ALL');
+                        }}
+                        className="mt-3 text-xs font-bold text-accent hover:underline"
                       >
-                        Delete
+                        Reset filters
                       </button>
                     )}
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredUsers.map(user => (
+                  <tr key={user.id} className="hover:bg-slate-50 dark:hover:bg-zinc-800/50">
+                    <td className="px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+                      <div className="flex items-center gap-3 sm:gap-4">
+                        <Avatar image={user.image} label={user.name || user.email} />
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-navy dark:text-white truncate">{user.name || user.email}</div>
+                          {(user.name || user.nickname) && (
+                            <div className="text-xs text-text-secondary truncate">{user.email}</div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+                      <span className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                        user.role === 'ADMIN' ? 'bg-red-50 text-red-700 border-red-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40' :
+                        user.role === 'EDITOR' ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/40' :
+                        'bg-slate-100 text-slate-700 border-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-white/10'
+                      }`}>
+                        {user.role}
+                      </span>
+                    </td>
+                    <td className="px-4 sm:px-6 lg:px-8 py-4 sm:py-5 text-sm text-text-secondary whitespace-nowrap">
+                      {new Date(user.createdAt).toLocaleDateString()}
+                    </td>
+                    <td className="px-4 sm:px-6 lg:px-8 py-4 sm:py-5 text-right whitespace-nowrap">
+                      <Link
+                        href={`/admin/users/${user.id}/edit`}
+                        className="text-accent hover:text-accent/80 font-medium text-sm min-h-[44px] inline-flex items-center mr-4"
+                      >
+                        Edit
+                      </Link>
+                      {user.id !== currentUserId && (
+                        <button
+                          onClick={() => handleDelete(user.id)}
+                          className="text-red-500 hover:text-red-600 font-medium text-sm min-h-[44px] inline-flex items-center"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
