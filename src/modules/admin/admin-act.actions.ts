@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { createSafeAction, UserFacingError } from '@/lib/safe-action';
 import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
@@ -37,6 +38,11 @@ const slugIsTaken = (excludeId?: string) => async (slug: string) => {
   return Boolean(existing);
 };
 
+const revalidateActRoutes = () => {
+  revalidatePath('/acts-and-laws');
+  revalidatePath('/admin/acts');
+};
+
 export const createActAction = createSafeAction(async (args: z.input<typeof createActSchema>, session) => {
   if (session.role !== Role.ADMIN && session.role !== Role.EDITOR) {
     throw new Error('Unauthorized');
@@ -66,6 +72,7 @@ export const createActAction = createSafeAction(async (args: z.input<typeof crea
     })
   );
 
+  revalidateActRoutes();
   return act;
 });
 
@@ -112,6 +119,7 @@ export const updateActAction = createSafeAction(async (args: z.input<typeof upda
       })
   );
 
+  revalidateActRoutes();
   return act;
 });
 
@@ -126,6 +134,7 @@ export const deleteActAction = createSafeAction(async ({ id }: { id: string }, s
   }
 
   await prisma.actLaw.delete({ where: { id } });
+  revalidateActRoutes();
   return { id };
 });
 
@@ -140,5 +149,6 @@ export const bulkDeleteActsAction = createSafeAction(async ({ ids }: { ids: stri
   }
 
   const result = await prisma.actLaw.deleteMany({ where: { id: { in: parsed.data } } });
+  revalidateActRoutes();
   return { count: result.count };
 });

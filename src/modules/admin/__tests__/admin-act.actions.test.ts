@@ -13,6 +13,10 @@ vi.mock('@/lib/auth', () => ({
   auth: vi.fn(),
 }));
 
+vi.mock('next/cache', () => ({
+  revalidatePath: vi.fn(),
+}));
+
 describe('Admin Acts & Laws Actions Suite', () => {
   let adminUserId = '';
 
