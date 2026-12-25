@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import fs from 'fs/promises';
+import path from 'path';
 import { prisma } from '@/lib/prisma';
 import { generatePresignedGetUrl } from '@/lib/b2';
 import { isFetchableUrl } from '@/lib/url-validation';
@@ -29,6 +31,28 @@ export async function GET(
     }
 
     const url = act.documentUrl;
+    const filename = `${act.title.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'document'}.pdf`;
+    const responseHeaders = {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${filename}"`,
+      'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
+    };
+
+    if (url.startsWith('/uploads/')) {
+      const publicDir = path.resolve(process.cwd(), 'public');
+      const relPath = url.replace(/^\/+/, '');
+      const resolvedPath = path.resolve(publicDir, relPath);
+      if (!resolvedPath.startsWith(publicDir + path.sep)) {
+        return new NextResponse('Forbidden', { status: 403 });
+      }
+      try {
+        const bytes = await fs.readFile(resolvedPath);
+        return new NextResponse(bytes, { status: 200, headers: responseHeaders });
+      } catch {
+        return new NextResponse('Document not found', { status: 404 });
+      }
+    }
+
     let upstream: Response | null = null;
 
     if (url.startsWith('/api/media/')) {
@@ -51,14 +75,9 @@ export async function GET(
       return new NextResponse('Upstream document unavailable', { status: 502 });
     }
 
-    const filename = `${act.title.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'document'}.pdf`;
     return new NextResponse(upstream.body, {
       status: 200,
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': `inline; filename="${filename}"`,
-        'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
-      },
+      headers: responseHeaders,
     });
   } catch (error) {
     console.error('Error streaming act PDF:', error);

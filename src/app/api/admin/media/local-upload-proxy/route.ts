@@ -83,7 +83,8 @@ export async function PUT(request: Request) {
     const arrayBuffer = await request.arrayBuffer();
 
     // Final size check just in case content-length was missing/forged
-    if (arrayBuffer.byteLength > 10 * 1024 * 1024) {
+    const maxBytes = intent.mimeType === 'application/pdf' ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (arrayBuffer.byteLength > maxBytes) {
       return new NextResponse('Payload too large', { status: 413 });
     }
 

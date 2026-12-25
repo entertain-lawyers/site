@@ -220,7 +220,11 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
               value={documentUrl}
               onChange={(url, size) => {
                 setDocumentUrl(url);
-                if (size) setFileSize(size);
+                if (!url) {
+                  setFileSize(undefined);
+                } else if (size !== undefined) {
+                  setFileSize(size);
+                }
               }}
               label="Official PDF Document"
               helperText="Upload the official Nepali or English Gazette PDF file (up to 50MB) or link to an external document."

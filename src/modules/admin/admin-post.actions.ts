@@ -17,6 +17,40 @@ import {
 import { resolveLocalAuthor, type AuthorOption } from '@/lib/content-authors';
 import { getPublicPostUrl } from '@/lib/post-url';
 
+const NEPALI_CATEGORY_PATHS = [
+  '/nepali',
+  '/nepali/samanya-samachar',
+  '/nepali/adalat-samachar',
+  '/nepali/mukhya-faisla',
+  '/nepali/najirharu',
+  '/nepali/ain-kanun',
+  '/nepali/blog-bichar',
+];
+
+const ENGLISH_LIST_PATHS = [
+  '/news',
+  '/blogs',
+  '/historical-facts',
+  '/historical-facts/historical',
+  '/historical-facts/personalities',
+];
+
+function revalidatePostRoutes(lang: 'en' | 'ne', postId?: string | number) {
+  revalidatePath('/admin/posts');
+  revalidatePath('/');
+  if (lang === 'ne') {
+    for (const p of NEPALI_CATEGORY_PATHS) revalidatePath(p);
+    if (postId !== undefined) revalidatePath(`/nepali/post/${postId}`);
+  } else {
+    for (const p of ENGLISH_LIST_PATHS) revalidatePath(p);
+    if (postId !== undefined) {
+      revalidatePath(`/news/${postId}`);
+      revalidatePath(`/blogs/${postId}`);
+      revalidatePath(`/historical-facts/${postId}`);
+    }
+  }
+}
+
 /**
  * Turn a failed WordPress write into a message that says what to fix. A
  * missing credential and a credential WordPress rejects need different fixes,
@@ -200,7 +234,7 @@ export const bulkUpdatePostStatusAction = createSafeAction(
       console.error('[WordPress Partial Failure] Bulk op applied but audit log failed:', auditError);
     }
 
-    revalidatePath('/admin/posts');
+    revalidatePostRoutes(args.lang);
     return { ...counts };
   }
 );
@@ -259,7 +293,7 @@ export const createPostAction = createSafeAction(async (rawArgs: z.infer<typeof 
       console.error('[WordPress Partial Failure] Post created in WP but audit log failed:', auditError);
     }
 
-    revalidatePath('/admin/posts');
+    revalidatePostRoutes(lang, wpPost.id);
     const postUrl = getPublicPostUrl({ id: wpPost.id, type: args.type, lang });
     return {
       id: String(wpPost.id),
@@ -365,7 +399,7 @@ export const updatePostAction = createSafeAction(async (rawArgs: z.infer<typeof 
       console.error('[WordPress Partial Failure] Post updated in WP but audit log failed:', auditError);
     }
 
-    revalidatePath('/admin/posts');
+    revalidatePostRoutes(lang, wpPost.id);
     const postUrl = getPublicPostUrl({ id: wpPost.id, type: args.type, lang });
     return {
       id: String(wpPost.id),
@@ -412,7 +446,7 @@ export const deletePostAction = createSafeAction(async (rawArgs: z.infer<typeof 
       console.error('[WordPress Partial Failure] Post deleted in WP but audit log failed:', auditError);
     }
 
-    revalidatePath('/admin/posts');
+    revalidatePostRoutes(lang, args.id);
     return { success: true };
   } catch (error: unknown) {
     throw toWordPressWriteError(error, lang);
