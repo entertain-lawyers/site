@@ -20,6 +20,12 @@ import { editorHtmlToArticleHtml } from '@/lib/editor-html';
 import { htmlToText } from '@/lib/html';
 import { composePostContentWithPdf, type PostPublishMode } from '@/lib/post-pdf';
 import { isSafeAssetUrl } from '@/lib/url-validation';
+import NepaliSubCategoryPicker from '@/components/admin/NepaliSubCategoryPicker';
+import {
+  getSubCategoryDef,
+  isValidSubCategoryForType,
+  type NepaliSubCategoryKey,
+} from '@/lib/nepali-subcategories';
 import { AnimatePresence, Appear, MotionButton } from '@/components/motion/primitives';
 
 const POST_TYPE_LABELS: Record<string, string> = {
@@ -56,6 +62,7 @@ const NEPALI_POST_TYPES: Array<[PostType, string]> = [
 export default function NewPostClient({
   defaultLang = 'en',
   defaultType,
+  defaultSubCategory,
   nepaliOnly = false,
   backHref,
   editBasePath = '/admin/posts',
@@ -67,6 +74,7 @@ export default function NewPostClient({
 }: {
   defaultLang?: 'en' | 'ne';
   defaultType?: PostType;
+  defaultSubCategory?: NepaliSubCategoryKey;
   nepaliOnly?: boolean;
   backHref?: string;
   editBasePath?: string;
@@ -87,6 +95,11 @@ export default function NewPostClient({
     defaultType || (defaultLang === 'ne' || nepaliOnly ? 'NEPALI_SAMANYA_SAMACHAR' : 'NEWS');
   const [title, setTitle] = useState('');
   const [type, setType] = useState<PostType>(initialType);
+  const [subCategory, setSubCategory] = useState<NepaliSubCategoryKey | ''>(() =>
+    defaultSubCategory && isValidSubCategoryForType(defaultSubCategory, initialType)
+      ? defaultSubCategory
+      : ''
+  );
   const [content, setContent] = useState('');
   const [publishMode, setPublishMode] = useState<PostPublishMode>(() =>
     initialType === 'NEPALI_MUKHYA_SAMACHAR' || initialType === 'NEPALI_NAJIRHARU' ? 'PDF' : 'WRITE'
@@ -101,6 +114,8 @@ export default function NewPostClient({
   // media id only exists in that install's library.
   const lang = type.startsWith('NEPALI_') ? 'ne' : 'en';
   const effectiveMode: PostPublishMode = lang === 'ne' ? publishMode : 'WRITE';
+  const activeSubDef = subCategory ? getSubCategoryDef(subCategory) : null;
+
   // Authors/editors from User Management and Roles (Admin & Editor)
   const authorOptions = authors;
   const selectedAuthorId = authorOptions.some((author) => author.id === authorUserId)
@@ -122,6 +137,9 @@ export default function NewPostClient({
       setFeaturedNotice(
         `The featured image was removed because it belongs to the ${featuredImage.lang === 'ne' ? 'Nepali' : 'English'} Media Library. Choose one from the ${nextLang === 'ne' ? 'Nepali' : 'English'} library.`
       );
+    }
+    if (!isValidSubCategoryForType(subCategory, next)) {
+      setSubCategory('');
     }
     if (nextLang !== 'ne') {
       setPublishMode('WRITE');
@@ -150,11 +168,14 @@ export default function NewPostClient({
       effectiveMode,
       lang
     );
+    const previewTypeLabel = activeSubDef
+      ? `${POST_TYPE_LABELS[type] || type} • ${activeSubDef.label}`
+      : (POST_TYPE_LABELS[type] || type);
     writePostPreviewDraft({
       contentType: 'POST',
       title: title || 'Untitled Draft',
       content: previewHtml,
-      type: POST_TYPE_LABELS[type] || type,
+      type: previewTypeLabel,
       featuredImage: featuredImage?.url ?? null,
       editorUrl: `/admin/posts/new${defaultLang === 'ne' ? '?lang=ne' : ''}`,
       author: selectedAuthorObj ? {
@@ -204,9 +225,11 @@ export default function NewPostClient({
         effectiveMode,
         lang
       );
+      const validSub = subCategory && isValidSubCategoryForType(subCategory, type) ? subCategory : undefined;
       const res = await createPostAction({
         title,
         type,
+        ...(validSub ? { subCategory: validSub } : {}),
         content: finalHtml,
         isPublished,
         ...(selectedAuthorId ? { authorUserId: selectedAuthorId } : {}),
@@ -448,6 +471,8 @@ export default function NewPostClient({
                 )}
               </select>
             </div>
+
+            <NepaliSubCategoryPicker postType={type} value={subCategory} onChange={setSubCategory} />
 
             {supportsPdfAndWritten && (
               <div className="rounded-xl border border-accent/20 bg-accent/5 p-3 text-xs text-navy dark:text-zinc-200 leading-relaxed">

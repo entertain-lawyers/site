@@ -17,47 +17,95 @@ export const metadata: Metadata = {
   alternates: { canonical: '/nepali' },
 };
 
+import { getWordPressCategories, getWordPressPosts } from '@/lib/wordpress';
+import { batchResolvePostAuthorsForDisplay } from '@/lib/post-author';
+import AuthorBioTrigger from '@/components/author/AuthorBioTrigger';
+import {
+  getSubCategoriesForRouteSlug,
+  resolvePostSubCategory,
+  type WpCategoryLike,
+} from '@/lib/nepali-subcategories';
+import { NEPALI_ACT_CATEGORIES } from '@/modules/acts/act.constants';
+
 const NEPALI_CARDS = [
   { title: 'सामान्य समाचार', href: '/nepali/samanya-samachar', icon: Newspaper, subtitle: 'दैनिक र सामान्य समाचारहरू' },
   { title: 'अदालत समाचार', href: '/nepali/adalat-samachar', icon: Gavel, subtitle: 'विभिन्न अदालतका महत्वपूर्ण निर्णय तथा समाचार' },
-  { title: 'मुख्य फैसला', href: '/nepali/mukhya-faisla', icon: Zap, subtitle: 'आजका प्रमुख र विशेष समाचारहरू' },
-  { title: 'नजिरहरु', href: '/nepali/najirharu', icon: Scale, subtitle: 'सर्वोच्च अदालतका स्थापित नजिरहरू' },
-  { title: 'ऐन तथा कानून', href: '/nepali/ain-kanun', icon: BookText, subtitle: 'नेपालका प्रचलित ऐन र कानूनहरू' },
+  {
+    title: 'मुख्य फैसला',
+    href: '/nepali/mukhya-faisla',
+    icon: Zap,
+    subtitle: 'आजका प्रमुख र विशेष समाचारहरू',
+    subOptions: getSubCategoriesForRouteSlug('mukhya-faisla').map((sub) => ({
+      label: sub.label,
+      href: `/nepali/mukhya-faisla?sub=${sub.key}`,
+    })),
+  },
+  {
+    title: 'नजिरहरु',
+    href: '/nepali/najirharu',
+    icon: Scale,
+    subtitle: 'सर्वोच्च अदालतका स्थापित नजिरहरू',
+    subOptions: getSubCategoriesForRouteSlug('najirharu').map((sub) => ({
+      label: sub.label,
+      href: `/nepali/najirharu?sub=${sub.key}`,
+    })),
+  },
+  {
+    title: 'ऐन तथा कानून',
+    href: '/nepali/ain-kanun',
+    icon: BookText,
+    subtitle: 'नेपालका प्रचलित ऐन र कानूनहरू',
+    subOptions: [
+      { label: 'सबै', href: '/nepali/ain-kanun' },
+      ...NEPALI_ACT_CATEGORIES.map((cat) => ({
+        label: cat.shortLabel,
+        href: `/nepali/ain-kanun?category=${cat.value}`,
+      })),
+    ],
+  },
   { title: 'ब्लग, बिचार, अन्य', href: '/nepali/blog-bichar', icon: MessageSquare, subtitle: 'विभिन्न लेखकका लेख, विचार, र अन्य' },
 ];
-
-import { getWordPressPosts } from '@/lib/wordpress';
-import { batchResolvePostAuthorsForDisplay } from '@/lib/post-author';
-import AuthorBioTrigger from '@/components/author/AuthorBioTrigger';
 
 export const revalidate = 3600;
 
 export default async function NepaliLandingPage() {
-  const wpRes = await getWordPressPosts({
-    categories: [58, 56, 57, 63, 61],
-    status: 'publish',
-    lang: 'ne',
-    perPage: 10,
-    orderBy: 'date',
-    order: 'desc',
-    embed: true,
-    fields: 'id,date,title,categories,_links,_embedded',
-  });
+  const [wpRes, wpCategoriesRes] = await Promise.all([
+    getWordPressPosts({
+      categories: [58, 56, 57, 63, 61],
+      status: 'publish',
+      lang: 'ne',
+      perPage: 10,
+      orderBy: 'date',
+      order: 'desc',
+      embed: true,
+      fields: 'id,date,title,categories,_links,_embedded',
+    }),
+    getWordPressCategories({
+      lang: 'ne',
+      perPage: 100,
+      fields: 'id,name,slug,parent',
+    }),
+  ]);
 
   const resolvedAuthors = await batchResolvePostAuthorsForDisplay({ posts: wpRes.data, lang: 'ne' });
+  const wpCategories = wpCategoriesRes.data;
 
   const recentPosts = wpRes.data.map((p) => {
+    const embeddedTerms = (p._embedded as { 'wp:term'?: Array<WpCategoryLike[]> } | undefined)?.['wp:term']?.[0];
+    const subDef = resolvePostSubCategory(p.categories, wpCategories, embeddedTerms);
+
     let mappedType = 'NEPALI_SAMANYA_SAMACHAR';
     if (p.categories.includes(56)) mappedType = 'NEPALI_ADALAT_SAMACHAR';
-    else if (p.categories.includes(57) || p.categories.includes(79)) mappedType = 'NEPALI_NAJIRHARU';
+    else if (p.categories.includes(57) || p.categories.includes(79) || subDef?.parentType === 'NEPALI_NAJIRHARU') mappedType = 'NEPALI_NAJIRHARU';
     else if (p.categories.includes(61) || p.categories.includes(60)) mappedType = 'NEPALI_BLOG_BICHAR';
-    else if (p.categories.includes(63)) mappedType = 'NEPALI_MUKHYA_SAMACHAR';
+    else if (p.categories.includes(63) || subDef?.parentType === 'NEPALI_MUKHYA_SAMACHAR') mappedType = 'NEPALI_MUKHYA_SAMACHAR';
 
     const authorInfo = resolvedAuthors.get(String(p.id));
     return {
       id: String(p.id),
       title: p.title.rendered,
       type: mappedType,
+      subLabel: subDef?.label ?? null,
       createdAt: new Date(p.date),
       author: {
         name: authorInfo?.name || 'सम्पादक',
@@ -164,10 +212,15 @@ export default async function NepaliLandingPage() {
                   )}
                 </div>
                 <div className="p-6 flex flex-col flex-grow">
-                  <div className="flex items-center gap-3 mb-4">
+                  <div className="flex flex-wrap items-center gap-2 mb-4">
                     <span className="px-3 py-1 bg-accent/10 text-accent dark:bg-accent/20 text-xs font-bold rounded-full font-nepali uppercase tracking-wider">
                       {getTypeLabel(post.type)}
                     </span>
+                    {post.subLabel && (
+                      <span className="px-2.5 py-1 bg-slate-100 dark:bg-zinc-800 text-navy dark:text-slate-200 text-xs font-bold rounded-full font-nepali border border-black/5 dark:border-white/10">
+                        {post.subLabel}
+                      </span>
+                    )}
                   </div>
                   <h3 className="text-xl font-bold text-navy dark:text-white mb-3 line-clamp-2 group-hover:text-accent transition-colors font-nepali">
                     <Link href={`/nepali/post/${post.id}`} className="focus:outline-none">

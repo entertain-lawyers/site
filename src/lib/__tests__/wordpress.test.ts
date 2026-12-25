@@ -9,6 +9,8 @@ import {
   getWordPressPostBySlug,
   getWordPressPostById,
   getWordPressCategories,
+  createWordPressCategory,
+  ensureNepaliSubCategoryWpIds,
   createWordPressPost,
   updateWordPressPost,
   deleteWordPressPost,
@@ -537,3 +539,71 @@ describe('parseWordPressPostId', () => {
     }
   });
 });
+
+describe('Nepali Sub-categories WordPress Integration', () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv, WP_NEPALI_AUTH_HEADER: 'Basic ne-token' };
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+    vi.restoreAllMocks();
+  });
+
+  it('maps Nepali category 63 to NEPALI_MUKHYA_SAMACHAR', () => {
+    expect(mapCategoryToType([63], 'ne')).toBe('NEPALI_MUKHYA_SAMACHAR');
+  });
+
+  it('createWordPressCategory handles term_exists 400 idempotently', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      statusText: 'Bad Request',
+      json: async () => ({ code: 'term_exists', data: { term_id: 215 } }),
+    } as Response);
+
+    const cat = await createWordPressCategory(
+      { name: 'देवानी फैसला', slug: 'dewani-faisla', parent: 63 },
+      'ne'
+    );
+    expect(cat.id).toBe(215);
+  });
+
+  it('ensureNepaliSubCategoryWpIds returns existing subcategory id when present', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => [{ id: 301, name: 'देवानी', slug: 'dewani-najir', parent: 57 }],
+      headers: new Headers({ 'X-WP-Total': '1', 'X-WP-TotalPages': '1' }),
+    } as Response);
+
+    const ids = await ensureNepaliSubCategoryWpIds('dewani');
+    expect(ids).toEqual([57, 301]);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('ensureNepaliSubCategoryWpIds creates subcategory under parent when missing', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+        headers: new Headers({ 'X-WP-Total': '0', 'X-WP-TotalPages': '0' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: 405, name: 'रिट फैसला', slug: 'writ-faisla', parent: 63 }),
+      } as Response);
+
+    const ids = await ensureNepaliSubCategoryWpIds('writ-faisla');
+    expect(ids).toEqual([63, 405]);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const postInit = fetchSpy.mock.calls[1][1] as RequestInit;
+    expect(JSON.parse(String(postInit.body))).toEqual({
+      name: 'रिट फैसला',
+      slug: 'writ-faisla',
+      parent: 63,
+    });
+  });
+});
+

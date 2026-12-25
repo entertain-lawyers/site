@@ -37,16 +37,17 @@ export interface ActItem {
 interface ActsAndLawsClientProps {
   initialActs: ActItem[];
   lang?: 'en' | 'ne';
+  initialCategory?: string;
 }
 
 const ITEMS_PER_PAGE = 10; // 5 per column on desktop for a balanced 2-column layout
 
-export default function ActsAndLawsClient({ initialActs, lang = 'en' }: ActsAndLawsClientProps) {
+export default function ActsAndLawsClient({
+  initialActs,
+  lang = 'en',
+  initialCategory,
+}: ActsAndLawsClientProps) {
   const isNepali = lang === 'ne';
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [currentPage, setCurrentPage] = useState(1);
-
   const categories = useMemo(
     () =>
       isNepali
@@ -54,6 +55,15 @@ export default function ActsAndLawsClient({ initialActs, lang = 'en' }: ActsAndL
         : ACT_CATEGORIES.map((c) => ({ value: c.value, label: c.label })),
     [isNepali]
   );
+
+  const resolvedInitialCategory =
+    initialCategory && categories.some((c) => c.value === initialCategory)
+      ? initialCategory
+      : 'ALL';
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>(resolvedInitialCategory);
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Category mapping
   const categoryLabelMap = useMemo(() => {
@@ -143,7 +153,7 @@ export default function ActsAndLawsClient({ initialActs, lang = 'en' }: ActsAndL
         title: 'ऐन तथा कानून',
         subtitle: 'नेपालका प्रचलित संविधान, ऐन, नियम, अध्यादेश तथा कानूनी दस्तावेजहरू',
         searchPlaceholder: 'ऐन, कानून वा नियमावली खोज्नुहोस्...',
-        allFilter: 'सबै श्रेणी',
+        allFilter: 'सबै',
         allPill: 'सबै',
         showingPrefix: 'जम्मा',
         showingSuffix: 'ऐन तथा कानून',

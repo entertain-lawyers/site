@@ -5,6 +5,7 @@ import { Role } from '@prisma/client';
 import Link from 'next/link';
 import {
   getWordPressAuthor,
+  getWordPressCategories,
   getWordPressMediaById,
   getWordPressPostById,
   getWordPressWriteBlock,
@@ -14,6 +15,7 @@ import {
 } from '@/lib/wordpress';
 import { listLocalAuthorsWithStatus } from '@/lib/content-authors';
 import { toFeaturedImageSelection, toWordPressMediaItem, type FeaturedImageSelection } from '@/lib/wordpress-media';
+import { resolvePostSubCategory, type WpCategoryLike } from '@/lib/nepali-subcategories';
 
 export default async function AdminEditPostView({
   id,
@@ -76,11 +78,35 @@ export default async function AdminEditPostView({
     }
   }
 
+  const embeddedTerms = (wpPost._embedded as { 'wp:term'?: Array<WpCategoryLike[]> } | undefined)?.['wp:term']?.[0];
+  let subDef = lang === 'ne' ? resolvePostSubCategory(wpPost.categories, [], embeddedTerms) : null;
+  let mappedType = mapCategoryToType(wpPost.categories, lang);
+
+  if (lang === 'ne' && !subDef) {
+    try {
+      const wpCatsRes = await getWordPressCategories({
+        lang: 'ne',
+        perPage: 100,
+        fields: 'id,name,slug,parent',
+        revalidate: 0,
+        authenticated: hasWordPressCredentials('ne'),
+      });
+      subDef = resolvePostSubCategory(wpPost.categories, wpCatsRes.data, embeddedTerms);
+    } catch {
+      subDef = null;
+    }
+  }
+
+  if (subDef && mappedType === 'UNKNOWN') {
+    mappedType = subDef.parentType;
+  }
+
   const mappedPost = {
     id: String(wpPost.id),
     title: wpPost.title.rendered,
     content: wpPost.content.rendered,
-    type: mapCategoryToType(wpPost.categories, lang),
+    type: mappedType,
+    subCategory: subDef?.key ?? '',
     status: wpPost.status === 'publish' ? 'PUBLISHED' : 'DRAFT',
     lang,
     categories: wpPost.categories ?? [],

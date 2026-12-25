@@ -13,7 +13,12 @@ import {
   WordPressApiError,
   getWordPressAuthenticatedUser,
   mapTypeToCategory,
+  ensureNepaliSubCategoryWpIds,
 } from '@/lib/wordpress';
+import {
+  isValidSubCategoryForType,
+  NEPALI_SUBCATEGORY_KEYS,
+} from '@/lib/nepali-subcategories';
 import { resolveLocalAuthor, type AuthorOption } from '@/lib/content-authors';
 import { getPublicPostUrl } from '@/lib/post-url';
 
@@ -145,6 +150,7 @@ const createPostSchema = z.object({
   title: z.string().min(1),
   content: z.string().min(1),
   type: z.enum(['NEWS', 'BLOG', 'OPINION', 'FACT', 'PERSONALITY', 'CASE_LAW', 'NEPALI_SAMANYA_SAMACHAR', 'NEPALI_ADALAT_SAMACHAR', 'NEPALI_MUKHYA_SAMACHAR', 'NEPALI_NAJIRHARU', 'NEPALI_AIN_KANUN', 'NEPALI_BLOG_BICHAR']),
+  subCategory: z.enum(NEPALI_SUBCATEGORY_KEYS).optional(),
   isPublished: z.boolean().optional(),
   status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).optional(),
   featuredMediaId: featuredMediaIdSchema,
@@ -158,6 +164,7 @@ const updatePostSchema = z.object({
   title: z.string().min(1).optional(),
   content: z.string().min(1).optional(),
   type: z.enum(['NEWS', 'BLOG', 'OPINION', 'FACT', 'PERSONALITY', 'CASE_LAW', 'NEPALI_SAMANYA_SAMACHAR', 'NEPALI_ADALAT_SAMACHAR', 'NEPALI_MUKHYA_SAMACHAR', 'NEPALI_NAJIRHARU', 'NEPALI_AIN_KANUN', 'NEPALI_BLOG_BICHAR']).optional(),
+  subCategory: z.enum(NEPALI_SUBCATEGORY_KEYS).optional(),
   isPublished: z.boolean().optional(),
   status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).optional(),
   // Pinned by the edit page: the post only exists in one of the two WP installs.
@@ -257,6 +264,9 @@ export const createPostAction = createSafeAction(async (rawArgs: z.infer<typeof 
   }
 
   const lang = args.type.startsWith('NEPALI_') ? 'ne' : 'en';
+  if (args.subCategory && !isValidSubCategoryForType(args.subCategory, args.type)) {
+    throw new UserFacingError('Selected sub-category does not belong to the chosen post type.');
+  }
   const status = args.status ? (args.status === 'PUBLISHED' ? 'publish' : 'draft') : (args.isPublished ? 'publish' : 'draft');
 
   // Resolved before the WordPress write so a missing mapping/identity reports
@@ -264,11 +274,15 @@ export const createPostAction = createSafeAction(async (rawArgs: z.infer<typeof 
   const assignedAuthor = await resolvePostAuthor(args.authorUserId, lang);
 
   try {
+    const categories = args.subCategory
+      ? await ensureNepaliSubCategoryWpIds(args.subCategory)
+      : mapTypeToCategory(args.type, lang);
+
     const wpPost = await createWordPressPost({
       title: args.title,
       content: args.content,
       status: status,
-      categories: mapTypeToCategory(args.type, lang),
+      categories,
       ...(assignedAuthor ? { author: assignedAuthor.wpAuthorId } : {}),
       ...(args.featuredMediaId ? { featured_media: args.featuredMediaId } : {}),
     }, lang);
@@ -283,6 +297,7 @@ export const createPostAction = createSafeAction(async (rawArgs: z.infer<typeof 
           details: {
             title: wpPost.title.rendered,
             type: args.type,
+            subCategory: args.subCategory ?? null,
             wpLang: lang,
             featuredMediaId: args.featuredMediaId ?? null,
             authorUserId: assignedAuthor?.author.id ?? null,
@@ -323,7 +338,10 @@ export const updatePostAction = createSafeAction(async (rawArgs: z.infer<typeof 
     throw new Error('Cannot perform write operations in Preview mode to protect production WordPress.');
   }
 
-  const lang = args.lang ?? (args.type ? (args.type.startsWith('NEPALI_') ? 'ne' : 'en') : 'en');
+  const lang = args.lang ?? (args.type ? (args.type.startsWith('NEPALI_') ? 'ne' : 'en') : args.subCategory ? 'ne' : 'en');
+  if (args.subCategory && args.type && !isValidSubCategoryForType(args.subCategory, args.type)) {
+    throw new UserFacingError('Selected sub-category does not belong to the chosen post type.');
+  }
 
   let status: 'publish' | 'draft' | 'trash' | undefined;
   if (args.status) {
@@ -337,11 +355,15 @@ export const updatePostAction = createSafeAction(async (rawArgs: z.infer<typeof 
   const assignedAuthor = await resolvePostAuthor(args.authorUserId, lang);
 
   try {
+    const categories = args.subCategory
+      ? await ensureNepaliSubCategoryWpIds(args.subCategory)
+      : (args.categories ?? (args.type ? mapTypeToCategory(args.type, lang) : undefined));
+
     const wpPost = await updateWordPressPost(args.id, {
       title: args.title,
       content: args.content,
       status: status,
-      categories: args.categories ?? (args.type ? mapTypeToCategory(args.type, lang) : undefined),
+      categories,
       ...(assignedAuthor ? { author: assignedAuthor.wpAuthorId } : {}),
       ...(args.featuredMediaId !== undefined ? { featured_media: args.featuredMediaId } : {}),
     }, lang);
@@ -391,6 +413,7 @@ export const updatePostAction = createSafeAction(async (rawArgs: z.infer<typeof 
           details: {
             title: wpPost.title.rendered,
             type: args.type,
+            ...(args.subCategory !== undefined ? { subCategory: args.subCategory } : {}),
             wpLang: lang,
             ...(args.featuredMediaId !== undefined ? { featuredMediaId: args.featuredMediaId } : {}),
             ...(auditAuthorData ?? {}),

@@ -1,6 +1,6 @@
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { getWordPressPosts, hasWordPressCredentials } from '@/lib/wordpress';
+import { getWordPressCategories, getWordPressPosts, hasWordPressCredentials, type WordPressCategory } from '@/lib/wordpress';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -15,6 +15,12 @@ import {
   FileText,
 } from 'lucide-react';
 import WordPressCredentialsNotice from '@/components/admin/WordPressCredentialsNotice';
+import {
+  findWpCategoryForSubKey,
+  getSubCategoriesForType,
+  getSubCategoryWpIdsForType,
+} from '@/lib/nepali-subcategories';
+import { NEPALI_ACT_CATEGORIES } from '@/modules/acts/act.constants';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +42,22 @@ async function safeWpCount(categories: number[]): Promise<number | null> {
   }
 }
 
+async function safeWpCategories(hasAuth: boolean): Promise<WordPressCategory[]> {
+  try {
+    const res = await getWordPressCategories({
+      lang: 'ne',
+      perPage: 100,
+      fields: 'id,name,slug,parent,count',
+      revalidate: 0,
+      authenticated: hasAuth,
+      throwOnError: true,
+    });
+    return res.data;
+  } catch {
+    return [];
+  }
+}
+
 export default async function AdminNepaliHubPage() {
   const session = await auth();
   if (!session?.user?.id || (session.user.role !== 'ADMIN' && session.user.role !== 'EDITOR')) {
@@ -43,6 +65,10 @@ export default async function AdminNepaliHubPage() {
   }
 
   const hasNepaliWpAuth = hasWordPressCredentials('ne');
+  const wpCategories = await safeWpCategories(hasNepaliWpAuth);
+
+  const mukhyaSubIds = getSubCategoryWpIdsForType('NEPALI_MUKHYA_SAMACHAR', wpCategories);
+  const najirSubIds = getSubCategoryWpIdsForType('NEPALI_NAJIRHARU', wpCategories);
 
   const [
     samanyaCount,
@@ -50,15 +76,44 @@ export default async function AdminNepaliHubPage() {
     mukhyaCount,
     najirCount,
     blogCount,
-    ainCount,
+    ainGroups,
   ] = await Promise.all([
     safeWpCount([58, 65, 66]),
     safeWpCount([56, 68, 55, 69]),
-    safeWpCount([58, 63]),
-    safeWpCount([57, 79]),
+    safeWpCount(Array.from(new Set([58, 63, ...mukhyaSubIds]))),
+    safeWpCount(Array.from(new Set([57, 79, ...najirSubIds]))),
     safeWpCount([61, 60]),
-    prisma.actLaw.count({ where: { category: { startsWith: 'NE_' } } }).catch(() => 0),
+    prisma.actLaw.groupBy({
+      by: ['category'],
+      where: { category: { startsWith: 'NE_' } },
+      _count: { _all: true },
+    }).catch(() => []),
   ]);
+
+  const ainCountByCat = new Map<string, number>(
+    ainGroups.map((g) => [g.category, g._count._all])
+  );
+  const ainCount = Array.from(ainCountByCat.values()).reduce((sum, n) => sum + n, 0);
+
+  const buildSubSections = (type: 'NEPALI_MUKHYA_SAMACHAR' | 'NEPALI_NAJIRHARU') =>
+    getSubCategoriesForType(type).map((sub) => {
+      const matched = findWpCategoryForSubKey(sub.key, wpCategories);
+      return {
+        key: sub.key,
+        label: sub.label,
+        count: matched ? matched.count : wpCategories.length > 0 ? 0 : null,
+        newHref: `/admin/nepali/posts/new?type=${sub.parentType}&sub=${sub.key}`,
+        manageHref: `/admin/nepali/posts?category=${sub.parentWpCategoryId}&sub=${sub.key}`,
+      };
+    });
+
+  const ainSubSections = NEPALI_ACT_CATEGORIES.map((cat) => ({
+    key: cat.value,
+    label: cat.shortLabel,
+    count: ainCountByCat.get(cat.value) ?? 0,
+    newHref: `/admin/nepali/acts/new?category=${cat.value}`,
+    manageHref: `/admin/nepali/acts?category=${cat.value}`,
+  }));
 
   const sections = [
     {
@@ -70,6 +125,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/posts?category=58',
       newHref: '/admin/nepali/posts/new?type=NEPALI_SAMANYA_SAMACHAR',
       liveHref: '/nepali/samanya-samachar',
+      subSections: null,
     },
     {
       title: 'अदालत समाचार',
@@ -80,6 +136,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/posts?category=56',
       newHref: '/admin/nepali/posts/new?type=NEPALI_ADALAT_SAMACHAR',
       liveHref: '/nepali/adalat-samachar',
+      subSections: null,
     },
     {
       title: 'मुख्य फैसला',
@@ -90,6 +147,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/posts?category=63',
       newHref: '/admin/nepali/posts/new?type=NEPALI_MUKHYA_SAMACHAR',
       liveHref: '/nepali/mukhya-faisla',
+      subSections: buildSubSections('NEPALI_MUKHYA_SAMACHAR'),
     },
     {
       title: 'नजिरहरु',
@@ -100,6 +158,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/posts?category=57',
       newHref: '/admin/nepali/posts/new?type=NEPALI_NAJIRHARU',
       liveHref: '/nepali/najirharu',
+      subSections: buildSubSections('NEPALI_NAJIRHARU'),
     },
     {
       title: 'ऐन तथा कानून',
@@ -110,6 +169,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/acts',
       newHref: '/admin/nepali/acts/new',
       liveHref: '/nepali/ain-kanun',
+      subSections: ainSubSections,
     },
     {
       title: 'ब्लग, बिचार, अन्य',
@@ -120,6 +180,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/posts?category=61',
       newHref: '/admin/nepali/posts/new?type=NEPALI_BLOG_BICHAR',
       liveHref: '/nepali/blog-bichar',
+      subSections: null,
     },
   ];
 
@@ -189,6 +250,43 @@ export default async function AdminNepaliHubPage() {
                 <h2 className="text-xl font-extrabold text-navy dark:text-white tracking-tight">
                   {section.title}
                 </h2>
+
+                {section.subSections && section.subSections.length > 0 && (
+                  <div className="mt-4 space-y-2 border-t border-black/5 dark:border-white/5 pt-3.5">
+                    {section.subSections.map((sub) => (
+                      <div
+                        key={sub.key}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-zinc-800/60 px-3 py-2 border border-black/5 dark:border-white/5"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xs font-bold text-navy dark:text-slate-100 truncate font-nepali">
+                            {sub.label}
+                          </span>
+                          {sub.count !== null && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white dark:bg-zinc-900 text-text-muted border border-black/5 dark:border-white/10 tabular-nums">
+                              {sub.count}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Link
+                            href={sub.newHref}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent/10 text-accent hover:bg-accent hover:text-white text-[11px] font-bold transition-colors"
+                          >
+                            <Plus className="h-3 w-3" aria-hidden="true" />
+                            Post
+                          </Link>
+                          <Link
+                            href={sub.manageHref}
+                            className="inline-flex items-center px-2 py-1 rounded-lg border border-black/10 dark:border-white/10 text-[11px] font-bold text-text-secondary hover:text-navy dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800 transition-colors"
+                          >
+                            List
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="mt-6 pt-4 border-t border-black/5 dark:border-white/5 flex items-center justify-between gap-2">

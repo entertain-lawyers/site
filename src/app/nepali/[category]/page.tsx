@@ -1,4 +1,4 @@
-import { getWordPressPosts } from '@/lib/wordpress';
+import { getWordPressCategories, getWordPressPosts } from '@/lib/wordpress';
 import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
@@ -10,6 +10,13 @@ import { maybeRedirectFromRules } from '@/lib/redirects';
 import { prisma } from '@/lib/prisma';
 import { isMissingTableError } from '@/lib/prisma-errors';
 import ActsAndLawsClient, { type ActItem } from '@/components/acts/ActsAndLawsClient';
+import {
+  findWpCategoryForSubKey,
+  getSubCategoriesForRouteSlug,
+  getSubCategoryWpIdsForType,
+  resolvePostSubCategory,
+  type WpCategoryLike,
+} from '@/lib/nepali-subcategories';
 
 export const revalidate = 3600;
 
@@ -26,20 +33,41 @@ export function generateStaticParams() {
   return Object.keys(CATEGORY_MAP).map((category) => ({ category }));
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ category: string }> }) {
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ category: string }>;
+  searchParams?: Promise<{ sub?: string }>;
+}) {
   const { category } = await params;
+  const sp = searchParams ? await searchParams : {};
   const categoryInfo = CATEGORY_MAP[category];
   if (!categoryInfo) return { title: 'Not Found' };
 
+  const subOptions = getSubCategoriesForRouteSlug(category);
+  const activeSub = subOptions.find((item) => item.key === sp.sub) ?? null;
+
   return {
-    title: `${categoryInfo.title} - नेपाली`,
-    description: categoryInfo.description,
-    alternates: { canonical: `/nepali/${category}` },
+    title: activeSub
+      ? `${activeSub.label} — ${categoryInfo.title} - नेपाली`
+      : `${categoryInfo.title} - नेपाली`,
+    description: activeSub ? activeSub.description : categoryInfo.description,
+    alternates: {
+      canonical: activeSub ? `/nepali/${category}?sub=${activeSub.key}` : `/nepali/${category}`,
+    },
   };
 }
 
-export default async function NepaliCategoryPage({ params }: { params: Promise<{ category: string }> }) {
+export default async function NepaliCategoryPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ category: string }>;
+  searchParams?: Promise<{ sub?: string; category?: string }>;
+}) {
   const { category } = await params;
+  const sp = searchParams ? await searchParams : {};
   const categoryInfo = CATEGORY_MAP[category];
 
   if (!categoryInfo) {
@@ -75,8 +103,16 @@ export default async function NepaliCategoryPage({ params }: { params: Promise<{
       }
     }
 
-    return <ActsAndLawsClient initialActs={acts} lang="ne" />;
+    return <ActsAndLawsClient initialActs={acts} initialCategory={sp.category} lang="ne" />;
   }
+
+  const subOptions = getSubCategoriesForRouteSlug(category);
+  const activeSub = subOptions.find((item) => item.key === sp.sub) ?? null;
+
+  const wpCategoriesRes = subOptions.length > 0
+    ? await getWordPressCategories({ lang: 'ne', perPage: 100, fields: 'id,name,slug,parent' })
+    : { data: [] };
+  const wpCategories = wpCategoriesRes.data;
 
   const categoryMapToWp: Record<PostType, number[]> = {
     NEPALI_SAMANYA_SAMACHAR: [58, 65, 66],
@@ -87,23 +123,47 @@ export default async function NepaliCategoryPage({ params }: { params: Promise<{
     NEPALI_BLOG_BICHAR: [61, 60],
     NEWS: [], BLOG: [], FACT: [], OPINION: []
   };
-  const wpCats = categoryMapToWp[categoryInfo.type];
 
-  const wpRes = await getWordPressPosts({
-    categories: wpCats,
-    status: 'publish',
-    lang: 'ne',
-    perPage: 20,
-    embed: true,
-    fields: 'id,date,title,categories,_links,_embedded',
-  });
+  let wpCats: number[];
+  let skipFetch = false;
+
+  if (activeSub) {
+    const matchedSubWpCat = findWpCategoryForSubKey(activeSub.key, wpCategories);
+    if (matchedSubWpCat?.id) {
+      wpCats = [matchedSubWpCat.id];
+    } else {
+      wpCats = [];
+      skipFetch = true;
+    }
+  } else {
+    const baseCats = categoryMapToWp[categoryInfo.type];
+    const extraSubIds =
+      categoryInfo.type === 'NEPALI_MUKHYA_SAMACHAR' || categoryInfo.type === 'NEPALI_NAJIRHARU'
+        ? getSubCategoryWpIdsForType(categoryInfo.type, wpCategories)
+        : [];
+    wpCats = Array.from(new Set([...baseCats, ...extraSubIds]));
+  }
+
+  const wpRes = skipFetch
+    ? { data: [], total: 0, totalPages: 0, page: 1, perPage: 20 }
+    : await getWordPressPosts({
+        categories: wpCats,
+        status: 'publish',
+        lang: 'ne',
+        perPage: 20,
+        embed: true,
+        fields: 'id,date,title,categories,_links,_embedded',
+      });
   const resolvedAuthors = await batchResolvePostAuthorsForDisplay({ posts: wpRes.data, lang: 'ne' });
 
   const posts = wpRes.data.map((p) => {
     const authorInfo = resolvedAuthors.get(String(p.id));
+    const embeddedTerms = (p._embedded as { 'wp:term'?: Array<WpCategoryLike[]> } | undefined)?.['wp:term']?.[0];
+    const subDef = resolvePostSubCategory(p.categories, wpCategories, embeddedTerms);
     return {
       id: String(p.id),
       title: p.title.rendered,
+      subLabel: subDef?.label ?? null,
       createdAt: new Date(p.date),
       author: {
         name: authorInfo?.name || 'सम्पादक',
@@ -126,11 +186,42 @@ export default async function NepaliCategoryPage({ params }: { params: Promise<{
             {categoryInfo.icon}
           </div>
           <h1 className="text-4xl md:text-5xl font-extrabold text-navy dark:text-white tracking-tight mb-4 font-nepali">
-            {categoryInfo.title}
+            {activeSub ? `${categoryInfo.title} — ${activeSub.label}` : categoryInfo.title}
           </h1>
           <p className="max-w-2xl mx-auto text-lg text-text-secondary font-medium font-nepali">
-            {categoryInfo.description}
+            {activeSub ? activeSub.description : categoryInfo.description}
           </p>
+
+          {subOptions.length > 0 && (
+            <nav aria-label={`${categoryInfo.title} उप-वर्गहरू`} className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
+              <Link
+                href={`/nepali/${category}`}
+                className={`px-4 py-2 rounded-full text-sm font-bold transition-colors font-nepali border ${
+                  !activeSub
+                    ? 'bg-accent text-white border-accent shadow-sm'
+                    : 'bg-slate-100 dark:bg-zinc-800 text-navy dark:text-slate-200 border-black/5 dark:border-white/10 hover:border-accent hover:text-accent'
+                }`}
+              >
+                सबै ({categoryInfo.title})
+              </Link>
+              {subOptions.map((opt) => {
+                const isActive = activeSub?.key === opt.key;
+                return (
+                  <Link
+                    key={opt.key}
+                    href={`/nepali/${category}?sub=${opt.key}`}
+                    className={`px-4 py-2 rounded-full text-sm font-bold transition-colors font-nepali border ${
+                      isActive
+                        ? 'bg-accent text-white border-accent shadow-sm'
+                        : 'bg-slate-100 dark:bg-zinc-800 text-navy dark:text-slate-200 border-black/5 dark:border-white/10 hover:border-accent hover:text-accent'
+                    }`}
+                  >
+                    {opt.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
         </div>
       </section>
 
@@ -162,6 +253,13 @@ export default async function NepaliCategoryPage({ params }: { params: Promise<{
                   )}
                 </div>
                 <div className="p-6 flex flex-col flex-grow">
+                  {post.subLabel && (
+                    <div className="mb-3">
+                      <span className="inline-block px-3 py-1 bg-accent/10 text-accent dark:bg-accent/20 text-xs font-bold rounded-full font-nepali">
+                        {post.subLabel}
+                      </span>
+                    </div>
+                  )}
                   <h3 className="text-xl font-bold text-navy dark:text-white mb-3 line-clamp-2 group-hover:text-accent dark:group-hover:text-accent transition-colors font-nepali">
                     <Link href={`/nepali/post/${post.id}`} className="focus:outline-none">
                       <span className="absolute inset-0" aria-hidden="true" />

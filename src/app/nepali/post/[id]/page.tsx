@@ -1,4 +1,4 @@
-import { getWordPressPosts, mapCategoryToType } from '@/lib/wordpress';
+import { getWordPressCategories, getWordPressPosts, mapCategoryToType } from '@/lib/wordpress';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { formatBSDate } from '@/lib/nepali-date';
@@ -11,6 +11,7 @@ import AuthorBioTrigger from '@/components/author/AuthorBioTrigger';
 import { maybeRedirectFromRules } from '@/lib/redirects';
 import { extractPdfUrlsFromHtml } from '@/lib/post-pdf';
 import { FileText, Eye, Download } from 'lucide-react';
+import { resolvePostSubCategory, type WpCategoryLike } from '@/lib/nepali-subcategories';
 
 export const revalidate = 3600;
 
@@ -39,12 +40,33 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   });
 }
 
+const TYPE_TO_ROUTE_SLUG: Record<string, string> = {
+  NEPALI_SAMANYA_SAMACHAR: 'samanya-samachar',
+  NEPALI_ADALAT_SAMACHAR: 'adalat-samachar',
+  NEPALI_MUKHYA_SAMACHAR: 'mukhya-faisla',
+  NEPALI_NAJIRHARU: 'najirharu',
+  NEPALI_AIN_KANUN: 'ain-kanun',
+  NEPALI_BLOG_BICHAR: 'blog-bichar',
+};
+
 export default async function NepaliPostDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const wpPost = await getPublishedNepaliPost(id);
   if (!wpPost) notFound();
 
-  const mappedType = mapCategoryToType(wpPost.categories, 'ne');
+  const embeddedTerms = (wpPost._embedded as { 'wp:term'?: Array<WpCategoryLike[]> } | undefined)?.['wp:term']?.[0];
+  let subDef = resolvePostSubCategory(wpPost.categories, [], embeddedTerms);
+  let mappedType = mapCategoryToType(wpPost.categories, 'ne');
+
+  if (!subDef && (!embeddedTerms || embeddedTerms.length === 0 || !mappedType.startsWith('NEPALI_'))) {
+    const wpCatsRes = await getWordPressCategories({ lang: 'ne', perPage: 100, fields: 'id,name,slug,parent' });
+    subDef = resolvePostSubCategory(wpPost.categories, wpCatsRes.data, embeddedTerms);
+  }
+
+  if (subDef && !mappedType.startsWith('NEPALI_')) {
+    mappedType = subDef.parentType;
+  }
+
   if (!mappedType.startsWith('NEPALI_')) {
     notFound();
   }
@@ -104,6 +126,8 @@ export default async function NepaliPostDetailPage({ params }: { params: Promise
       url: `/nepali/post/${p.id}`
     }));
 
+  const parentRouteSlug = TYPE_TO_ROUTE_SLUG[post.type];
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 pb-16 sm:pb-20 pt-4 sm:pt-10">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-2 sm:mt-6 grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-16">
@@ -119,10 +143,27 @@ export default async function NepaliPostDetailPage({ params }: { params: Promise
 
         {/* Post Header */}
         <header className="mb-10">
-          <div className="flex items-center gap-3 mb-6">
-            <span className="px-4 py-1.5 bg-accent/10 text-accent dark:bg-accent/20 text-sm font-bold rounded-full font-nepali tracking-wider">
-              {getTypeLabel(post.type)}
-            </span>
+          <div className="flex flex-wrap items-center gap-3 mb-6">
+            {parentRouteSlug ? (
+              <Link
+                href={`/nepali/${parentRouteSlug}`}
+                className="px-4 py-1.5 bg-accent/10 text-accent dark:bg-accent/20 text-sm font-bold rounded-full font-nepali tracking-wider hover:bg-accent hover:text-white transition-colors"
+              >
+                {getTypeLabel(post.type)}
+              </Link>
+            ) : (
+              <span className="px-4 py-1.5 bg-accent/10 text-accent dark:bg-accent/20 text-sm font-bold rounded-full font-nepali tracking-wider">
+                {getTypeLabel(post.type)}
+              </span>
+            )}
+            {subDef && (
+              <Link
+                href={`/nepali/${subDef.parentRouteSlug}?sub=${subDef.key}`}
+                className="px-3.5 py-1.5 bg-slate-200/80 dark:bg-zinc-800 text-navy dark:text-slate-200 text-sm font-bold rounded-full font-nepali hover:bg-accent hover:text-white transition-colors"
+              >
+                {subDef.label}
+              </Link>
+            )}
             <time className="text-text-secondary font-medium font-nepali">
               {formatBSDate(post.createdAt)}
             </time>

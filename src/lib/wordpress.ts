@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { revalidateTag } from 'next/cache';
+import {
+  findWpCategoryForSubKey,
+  getSubCategoryDef,
+  type NepaliSubCategoryKey,
+} from './nepali-subcategories';
 
 /**
  * Custom Error for WordPress API Errors
@@ -610,6 +615,114 @@ export async function getWordPressCategoryBySlug(
 }
 
 /**
+ * Creates a WordPress category via authenticated REST API.
+ * Handles WordPress `term_exists` (400) idempotently by returning the existing term id.
+ */
+export async function createWordPressCategory(
+  input: { name: string; slug: string; parent?: number },
+  lang: WordPressLanguage = 'en'
+): Promise<WordPressCategory> {
+  const authHeader = getWordPressAuthHeader(lang);
+  const baseUrl = getWordPressBaseUrl(lang);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+
+  try {
+    const response = await fetch(`${baseUrl}/categories`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': authHeader,
+      },
+      body: JSON.stringify(input),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      let errorData: unknown;
+      try {
+        errorData = await response.json();
+      } catch {
+        errorData = null;
+      }
+
+      const wpErr = errorData as { code?: string; data?: { term_id?: number } } | null;
+      if (response.status === 400 && wpErr?.code === 'term_exists' && typeof wpErr.data?.term_id === 'number') {
+        invalidateCacheTags(lang);
+        return {
+          id: wpErr.data.term_id,
+          count: 0,
+          description: '',
+          link: '',
+          name: input.name,
+          slug: input.slug,
+          taxonomy: 'category',
+          parent: input.parent ?? 0,
+        };
+      }
+
+      throw new WordPressApiError(
+        `Failed to create WordPress category: ${response.statusText}`,
+        response.status,
+        '/categories',
+        errorData
+      );
+    }
+
+    const created: WordPressCategory = await response.json();
+    invalidateCacheTags(lang);
+    return created;
+  } catch (error: any) {
+    if (error?.name === 'AbortError') {
+      throw new WordPressApiError('Create category request to WordPress timed out', 408, '/categories');
+    }
+    if (error instanceof WordPressApiError || error instanceof WordPressAuthError) {
+      throw error;
+    }
+    throw new WordPressApiError(`Failed to create category: ${error?.message || String(error)}`, 500, '/categories');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Ensures the Nepali WordPress subcategory exists (creating it under its parent
+ * if missing) and returns `[parentWpCategoryId, subWpCategoryId]`.
+ */
+export async function ensureNepaliSubCategoryWpIds(subKey: NepaliSubCategoryKey): Promise<number[]> {
+  const def = getSubCategoryDef(subKey);
+  if (!def) {
+    throw new Error(`Unknown Nepali sub-category: ${subKey}`);
+  }
+
+  const existingRes = await getWordPressCategories({
+    lang: 'ne',
+    perPage: 100,
+    fields: 'id,name,slug,parent',
+    revalidate: 0,
+    authenticated: hasWordPressCredentials('ne'),
+    throwOnError: true,
+  });
+
+  const existing = findWpCategoryForSubKey(subKey, existingRes.data);
+  if (existing?.id) {
+    return [def.parentWpCategoryId, existing.id];
+  }
+
+  const created = await createWordPressCategory(
+    {
+      name: def.wpName,
+      slug: def.wpSlug,
+      parent: def.parentWpCategoryId,
+    },
+    'ne'
+  );
+
+  return [def.parentWpCategoryId, created.id];
+}
+
+/**
  * GET media item by ID
  */
 export async function getWordPressMediaById(
@@ -1039,8 +1152,10 @@ export function mapCategoryToType(categories: number[] | undefined, lang: 'en' |
     if (categories.includes(64)) return 'NEPALI_AIN_KANUN';
     // Blog & Opinion: ब्लग (61), विचार (60)
     if (categories.includes(61) || categories.includes(60)) return 'NEPALI_BLOG_BICHAR';
-    // General News: राष्ट्रिय (58), समसामयिक (65), हाइलाइट (63), अन्तर्राष्ट्रिय (66), अन्य (1)
-    if (categories.includes(58) || categories.includes(65) || categories.includes(63) || categories.includes(66) || categories.includes(1)) return 'NEPALI_SAMANYA_SAMACHAR';
+    // Major Decisions (मुख्य फैसला): हाइलाइट (63)
+    if (categories.includes(63)) return 'NEPALI_MUKHYA_SAMACHAR';
+    // General News: राष्ट्रिय (58), समसामयिक (65), अन्तर्राष्ट्रिय (66), अन्य (1)
+    if (categories.includes(58) || categories.includes(65) || categories.includes(66) || categories.includes(1)) return 'NEPALI_SAMANYA_SAMACHAR';
     return 'UNKNOWN';
   }
 

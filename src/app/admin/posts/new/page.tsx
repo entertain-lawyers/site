@@ -3,11 +3,13 @@ import { redirect } from 'next/navigation';
 import NewPostClient from './NewPostClient';
 import { getWordPressWriteBlock, hasWordPressCredentials } from '@/lib/wordpress';
 import { listLocalAuthorsWithStatus } from '@/lib/content-authors';
+import type { PostType } from '@/lib/post-preview';
+import { getSubCategoryDef, isValidSubCategoryForType } from '@/lib/nepali-subcategories';
 
 export default async function NewPostPage({
   searchParams,
 }: {
-  searchParams: Promise<{ lang?: string }>;
+  searchParams: Promise<{ lang?: string; type?: string; sub?: string }>;
 }) {
   const session = await auth();
 
@@ -15,12 +17,22 @@ export default async function NewPostPage({
     redirect('/');
   }
 
-  const { lang } = await searchParams;
+  const { lang, type, sub } = await searchParams;
+  const subDef = getSubCategoryDef(sub);
+  const resolvedDefaultLang = subDef || type?.startsWith('NEPALI_') || lang === 'ne' ? 'ne' : 'en';
+  const defaultType = (type as PostType | undefined) ?? subDef?.parentType;
+  const defaultSubCategory =
+    subDef && (!defaultType || isValidSubCategoryForType(subDef.key, defaultType))
+      ? subDef.key
+      : undefined;
+
   const { authors, authorMappingAvailable } = await listLocalAuthorsWithStatus();
 
   return (
     <NewPostClient
-      defaultLang={lang === 'ne' ? 'ne' : 'en'}
+      defaultLang={resolvedDefaultLang}
+      defaultType={defaultType}
+      defaultSubCategory={defaultSubCategory}
       canSave={hasWordPressCredentials('en') || hasWordPressCredentials('ne')}
       uploadBlockedReasons={{
         en: getWordPressWriteBlock('en'),

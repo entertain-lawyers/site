@@ -85,6 +85,17 @@ vi.mock('@/lib/wordpress', () => ({
     if (categories.includes(81)) return 'PERSONALITY';
     return 'NEWS';
   }),
+  ensureNepaliSubCategoryWpIds: vi.fn().mockImplementation(async (subKey: string) => {
+    const map: Record<string, number[]> = {
+      'dewani-faisla': [63, 201],
+      'faujdari-faisla': [63, 202],
+      'writ-faisla': [63, 203],
+      dewani: [57, 301],
+      faujdari: [57, 302],
+      writ: [57, 303],
+    };
+    return map[subKey] || [63, 200];
+  }),
 }));
 
 import {
@@ -297,6 +308,60 @@ describe('Admin Post Features & Media Upload Suite', () => {
         expect(res.data.succeeded).toBe(1);
         expect(res.data.failed).toBe(0);
       }
+    });
+  });
+
+  describe('Nepali Sub-category Posting (मुख्य फैसला & नजिरहरु)', () => {
+    it('creates a मुख्य फैसला post directly inside देवानी फैसला sub-category', async () => {
+      const { createWordPressPost, ensureNepaliSubCategoryWpIds } = await import('@/lib/wordpress');
+      const res = await createPostAction({
+        title: 'देवानी फैसला सम्बन्धी महत्वपूर्ण निर्णय',
+        content: '<p>फैसलाको पूर्ण पाठ।</p>',
+        type: 'NEPALI_MUKHYA_SAMACHAR',
+        subCategory: 'dewani-faisla',
+        isPublished: true,
+      });
+
+      expect(res.success).toBe(true);
+      expect(ensureNepaliSubCategoryWpIds).toHaveBeenCalledWith('dewani-faisla');
+      expect(createWordPressPost).toHaveBeenCalledWith(
+        expect.objectContaining({ categories: [63, 201] }),
+        'ne'
+      );
+    });
+
+    it('rejects a sub-category that does not belong to the chosen post type', async () => {
+      const res = await createPostAction({
+        title: 'गलत उप-वर्ग परीक्षण',
+        content: '<p>विवरण</p>',
+        type: 'NEPALI_MUKHYA_SAMACHAR',
+        subCategory: 'dewani',
+      });
+
+      expect(res.success).toBe(false);
+      if (!res.success) {
+        expect(res.error).toMatch(/does not belong/i);
+      }
+    });
+
+    it('updates a नजिरहरु post to रिट sub-category', async () => {
+      const { updateWordPressPost, ensureNepaliSubCategoryWpIds } = await import('@/lib/wordpress');
+      const res = await updatePostAction({
+        id: 8888,
+        title: 'रिट नजिर',
+        content: '<p>नजिर सार।</p>',
+        type: 'NEPALI_NAJIRHARU',
+        subCategory: 'writ',
+        lang: 'ne',
+      });
+
+      expect(res.success).toBe(true);
+      expect(ensureNepaliSubCategoryWpIds).toHaveBeenCalledWith('writ');
+      expect(updateWordPressPost).toHaveBeenCalledWith(
+        8888,
+        expect.objectContaining({ categories: [57, 303] }),
+        'ne'
+      );
     });
   });
 });

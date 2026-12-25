@@ -25,6 +25,12 @@ import {
   type PostPublishMode,
 } from '@/lib/post-pdf';
 import { isSafeAssetUrl } from '@/lib/url-validation';
+import NepaliSubCategoryPicker from '@/components/admin/NepaliSubCategoryPicker';
+import {
+  getSubCategoryDef,
+  isValidSubCategoryForType,
+  type NepaliSubCategoryKey,
+} from '@/lib/nepali-subcategories';
 import { AnimatePresence, Appear, MotionButton } from '@/components/motion/primitives';
 
 const POST_TYPE_LABELS: Record<string, string> = {
@@ -46,6 +52,7 @@ interface EditablePost {
   title: string;
   content: string;
   type: string;
+  subCategory?: string;
   status: string;
   lang: 'en' | 'ne';
   /** WordPress category ids currently on the post. */
@@ -105,6 +112,11 @@ export default function EditPostClient({
   const [publishMode, setPublishMode] = useState<PostPublishMode>(initialPdfState.mode);
   const [pdfUrl, setPdfUrl] = useState(initialPdfState.pdfUrl);
   const [type, setType] = useState<PostType>(post.type as PostType);
+  const [subCategory, setSubCategory] = useState<NepaliSubCategoryKey | ''>(() =>
+    post.subCategory && isValidSubCategoryForType(post.subCategory, post.type)
+      ? (post.subCategory as NepaliSubCategoryKey)
+      : ''
+  );
   const [isPublished, setIsPublished] = useState(post.status === 'PUBLISHED');
   const [featuredImage, setFeaturedImage] = useState<FeaturedImageSelection | null>(post.featuredImage);
   const [authorUserId, setAuthorUserId] = useState(post.currentAuthorUserId);
@@ -114,6 +126,14 @@ export default function EditPostClient({
 
   const showModeSelector = post.lang === 'ne' || Boolean(initialPdfState.pdfUrl);
   const effectiveMode: PostPublishMode = showModeSelector ? publishMode : 'WRITE';
+  const activeSubDef = subCategory ? getSubCategoryDef(subCategory) : null;
+
+  const changeType = (next: PostType) => {
+    if (!isValidSubCategoryForType(subCategory, next)) {
+      setSubCategory('');
+    }
+    setType(next);
+  };
 
   // Authors/editors from User Management and Roles (Admin & Editor)
   const authorOptions = authors;
@@ -133,11 +153,14 @@ export default function EditPostClient({
       effectiveMode,
       post.lang
     );
+    const previewTypeLabel = activeSubDef
+      ? `${POST_TYPE_LABELS[type] || type} • ${activeSubDef.label}`
+      : (POST_TYPE_LABELS[type] || type);
     writePostPreviewDraft({
       contentType: 'POST',
       title: title || 'Untitled Draft',
       content: previewHtml,
-      type: POST_TYPE_LABELS[type] || type,
+      type: previewTypeLabel,
       featuredImage: featuredImage?.url ?? null,
       editorUrl: nepaliOnly ? `/admin/nepali/posts/${post.id}/edit` : `/admin/posts/${post.id}/edit?lang=${post.lang}`,
       author: selectedAuthorObj ? {
@@ -187,23 +210,24 @@ export default function EditPostClient({
         effectiveMode,
         post.lang
       );
+      const initialSub = post.subCategory ?? '';
+      const validSub = subCategory && isValidSubCategoryForType(subCategory, type) ? subCategory : undefined;
+      const classificationChanged = type !== post.type || (validSub ?? '') !== initialSub;
       const res = await updatePostAction({
         id: Number(post.id),
         title,
         content: finalHtml,
-        // Omit an unchanged type (which can be UNKNOWN for categories the
-        // type list does not map) so the schema accepts it.
-        type: type === post.type ? undefined : type,
+        // Omit an unchanged type/subCategory so unmapped WP categories stay intact.
+        type: classificationChanged ? type : undefined,
+        ...(classificationChanged && validSub ? { subCategory: validSub } : {}),
         isPublished,
         lang: post.lang,
         // Send the author when one is selected: a mapped one keeps its own
         // WordPress account, an unmapped one uses the site's publishing
         // account. Omitted leaves the current WordPress author untouched.
         ...(selectedAuthorId ? { authorUserId: selectedAuthorId } : {}),
-        // Only rewrite categories when the admin actually changed the type;
-        // otherwise keep WordPress's own categories (including any the type
-        // list does not map, such as "विचार").
-        categories: type === post.type ? post.categories : undefined,
+        // Only rewrite categories when the admin actually changed the type or sub-category.
+        categories: classificationChanged ? undefined : post.categories,
         // Only send the featured image when it changed; 0 removes it.
         ...((featuredImage?.id ?? 0) !== post.featuredMediaId ? { featuredMediaId: featuredImage?.id ?? 0 } : {}),
       });
@@ -408,7 +432,7 @@ export default function EditPostClient({
                 id="type"
                 required
                 value={type}
-                onChange={(e) => setType(e.target.value as PostType)}
+                onChange={(e) => changeType(e.target.value as PostType)}
                 className="block w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 px-4 py-3 text-navy dark:text-white shadow-sm focus:border-accent focus:ring-1 focus:ring-accent transition-colors sm:text-sm font-medium"
               >
                 {!TYPE_OPTIONS[post.lang].some(([value]) => value === type) && (
@@ -422,6 +446,8 @@ export default function EditPostClient({
                 ))}
               </select>
             </div>
+
+            <NepaliSubCategoryPicker postType={type} value={subCategory} onChange={setSubCategory} />
 
             {supportsPdfAndWritten && (
               <div className="rounded-xl border border-accent/20 bg-accent/5 p-3 text-xs text-navy dark:text-zinc-200 leading-relaxed">

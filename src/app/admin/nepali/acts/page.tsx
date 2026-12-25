@@ -40,6 +40,20 @@ export default async function AdminNepaliActsPage({
     orderBy: { title: 'asc' },
   });
 
+  const activeCategory = NEPALI_ACT_CATEGORIES.find((c) => c.value === category)?.value;
+  const addHref = activeCategory
+    ? `/admin/nepali/acts/new?category=${activeCategory}`
+    : '/admin/nepali/acts/new';
+
+  const buildFilterUrl = (nextCat?: string) => {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (status && status !== 'ALL') params.set('status', status);
+    if (nextCat && nextCat !== 'ALL') params.set('category', nextCat);
+    const qs = params.toString();
+    return `/admin/nepali/acts${qs ? `?${qs}` : ''}`;
+  };
+
   return (
     <div className="py-10 px-4 sm:px-6 lg:px-8 max-w-[1400px] mx-auto">
       <div className="mb-4">
@@ -64,7 +78,7 @@ export default async function AdminNepaliActsPage({
         </div>
         <div className="flex flex-wrap items-center gap-3 shrink-0">
           <a
-            href="/nepali/ain-kanun"
+            href={activeCategory ? `/nepali/ain-kanun?category=${activeCategory}` : '/nepali/ain-kanun'}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 text-navy dark:text-white hover:border-accent transition-colors"
@@ -73,13 +87,43 @@ export default async function AdminNepaliActsPage({
             <ExternalLink className="h-4 w-4" aria-hidden="true" />
           </a>
           <Link
-            href="/admin/nepali/acts/new"
+            href={addHref}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-accent hover:bg-accent-hover transition-all shadow-sm"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             Add ऐन / कानून (PDF)
           </Link>
         </div>
+      </div>
+
+      {/* Quick Category Pills */}
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <Link
+          href={buildFilterUrl(undefined)}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors font-nepali ${
+            !activeCategory
+              ? 'bg-accent text-white shadow-sm'
+              : 'bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 text-text-secondary hover:text-navy dark:hover:text-white'
+          }`}
+        >
+          सबै
+        </Link>
+        {NEPALI_ACT_CATEGORIES.map((cat) => {
+          const isActive = activeCategory === cat.value;
+          return (
+            <Link
+              key={cat.value}
+              href={buildFilterUrl(cat.value)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors font-nepali ${
+                isActive
+                  ? 'bg-accent text-white shadow-sm'
+                  : 'bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 text-text-secondary hover:text-navy dark:hover:text-white'
+              }`}
+            >
+              {cat.shortLabel}
+            </Link>
+          );
+        })}
       </div>
 
       {/* Filter / Search Bar */}
@@ -104,7 +148,7 @@ export default async function AdminNepaliActsPage({
               defaultValue={category || 'ALL'}
               className="w-full px-3 py-2.5 rounded-xl border border-black/10 dark:border-white/10 bg-slate-50 dark:bg-zinc-950 text-sm text-navy dark:text-white focus:outline-none focus:border-accent"
             >
-              <option value="ALL">All Nepali Categories</option>
+              <option value="ALL">सबै (All Nepali Categories)</option>
               {NEPALI_ACT_CATEGORIES.map((cat) => (
                 <option key={cat.value} value={cat.value}>
                   {cat.label}

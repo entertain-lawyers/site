@@ -24,9 +24,15 @@ interface ActFormProps {
   };
   isEdit?: boolean;
   lang?: 'en' | 'ne';
+  defaultCategory?: ActCategoryValue;
 }
 
-export default function ActForm({ initialData, isEdit = false, lang = 'en' }: ActFormProps) {
+export default function ActForm({
+  initialData,
+  isEdit = false,
+  lang = 'en',
+  defaultCategory,
+}: ActFormProps) {
   const router = useRouter();
   const isNepali = lang === 'ne';
   const basePath = isNepali ? '/admin/nepali/acts' : '/admin/acts';
@@ -40,7 +46,9 @@ export default function ActForm({ initialData, isEdit = false, lang = 'en' }: Ac
   });
   const [slug, setSlug] = useState(initialData?.slug || '');
   const [category, setCategory] = useState<ActCategoryValue>(
-    (initialData?.category as ActCategoryValue) || (isNepali ? 'NE_ACTS' : 'ACTS')
+    (initialData?.category as ActCategoryValue) ||
+      defaultCategory ||
+      (isNepali ? 'NE_ACTS' : 'ACTS')
   );
   const [documentUrl, setDocumentUrl] = useState(initialData?.documentUrl || '');
   const [fileSize, setFileSize] = useState<number | undefined>(initialData?.fileSize || undefined);

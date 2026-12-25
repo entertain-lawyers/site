@@ -107,5 +107,55 @@ describe('ActsAndLawsClient Component Suite', () => {
     expect(html).toContain('हेर्नुहोस्');
     expect(html).toContain('डाउनलोड');
     expect(html).toContain('/nepali');
+
+    for (const label of [
+      'सबै',
+      'संविधान',
+      'ऐन',
+      'नियम/विनियम',
+      'अध्यादेश',
+      'नीतिहरू',
+      'अन्तर्राष्ट्रिय सन्धिहरू',
+      'ऐतिहासिक दस्तावेजहरू',
+      'अन्य',
+    ]) {
+      expect(html).toContain(label);
+    }
+  });
+
+  it('pre-filters Nepali acts when initialCategory is passed', () => {
+    const nepaliActs: ActItem[] = [
+      {
+        id: 'ne-1',
+        title: 'नेपालको संविधान, २०७२',
+        titleEn: null,
+        slug: 'nepal-constitution-2072',
+        category: 'NE_CONSTITUTION',
+        description: null,
+        documentUrl: '/api/media/editorial/acts/samvidhan.pdf',
+        fileSize: 2048000,
+        publishDate: null,
+        status: 'PUBLISHED',
+      },
+      {
+        id: 'ne-2',
+        title: 'सर्वोच्च अदालत नियमावली, २०७४',
+        titleEn: null,
+        slug: 'supreme-court-rules-2074',
+        category: 'NE_RULES_REGULATIONS',
+        description: null,
+        documentUrl: '/api/media/editorial/acts/niyamawali.pdf',
+        fileSize: 1024000,
+        publishDate: null,
+        status: 'PUBLISHED',
+      },
+    ];
+
+    const html = renderToStaticMarkup(
+      <ActsAndLawsClient initialActs={nepaliActs} initialCategory="NE_RULES_REGULATIONS" lang="ne" />
+    );
+
+    expect(html).toContain('सर्वोच्च अदालत नियमावली, २०७४');
+    expect(html).not.toContain('नेपालको संविधान, २०७२');
   });
 });

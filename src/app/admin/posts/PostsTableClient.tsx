@@ -11,6 +11,7 @@ export interface AdminPostRow {
   id: string;
   titleHtml: string;
   type: string;
+  subLabel?: string | null;
   status: 'PUBLISHED' | 'DRAFT' | 'TRASH';
   authorName: string;
   author?: AuthorInfo | null;
@@ -267,6 +268,11 @@ export default function PostsTableClient({
                             NEPALI_BLOG_BICHAR: 'ब्लग, बिचार',
                           } as Record<string, string>)[post.type] || post.type.replace(/_/g, ' ')}
                     </span>
+                    {post.subLabel && (
+                      <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-accent/10 text-accent dark:bg-accent/20">
+                        {post.subLabel}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-5 whitespace-nowrap text-sm font-medium text-text-secondary">
                     <strong className={post.dateHeadline === 'Last Modified' ? 'font-bold text-navy dark:text-white' : 'font-medium'}>{post.dateHeadline}</strong>

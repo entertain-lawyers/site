@@ -3,12 +3,13 @@ import AdminPostsDirectory from '@/components/admin/AdminPostsDirectory';
 export default async function AdminNepaliPostsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; search?: string; category?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; search?: string; category?: string; sub?: string; page?: string }>;
 }) {
   const sp = await searchParams;
   const status = ['publish', 'draft', 'trash'].includes(sp.status || '') ? sp.status! : 'all';
   const search = (sp.search || '').trim() || undefined;
   const category = sp.category ? Number(sp.category) || undefined : undefined;
+  const sub = (sp.sub || '').trim() || undefined;
   const page = Math.max(1, Number(sp.page) || 1);
 
   return (
@@ -17,6 +18,7 @@ export default async function AdminNepaliPostsPage({
       status={status}
       search={search}
       category={category}
+      sub={sub}
       page={page}
       mode="nepali"
     />

@@ -12,11 +12,11 @@ export const ACT_CATEGORIES = [
 export const NEPALI_ACT_CATEGORIES = [
   { value: 'NE_CONSTITUTION', label: 'संविधान (Constitution)', shortLabel: 'संविधान' },
   { value: 'NE_ACTS', label: 'ऐन (Acts)', shortLabel: 'ऐन' },
-  { value: 'NE_RULES_REGULATIONS', label: 'नियम / नियमावली (Rules / Regulations)', shortLabel: 'नियम / नियमावली' },
+  { value: 'NE_RULES_REGULATIONS', label: 'नियम/विनियम (Rules / Regulations)', shortLabel: 'नियम/विनियम' },
   { value: 'NE_ORDINANCE', label: 'अध्यादेश (Ordinance)', shortLabel: 'अध्यादेश' },
   { value: 'NE_POLICIES', label: 'नीतिहरू (Policies)', shortLabel: 'नीतिहरू' },
-  { value: 'NE_INTERNATIONAL_TREATIES', label: 'अन्तर्राष्ट्रिय सन्धि (International Treaties)', shortLabel: 'अन्तर्राष्ट्रिय सन्धि' },
-  { value: 'NE_HISTORICAL_DOCUMENTS', label: 'ऐतिहासिक दस्तावेज (Historical Documents)', shortLabel: 'ऐतिहासिक दस्तावेज' },
+  { value: 'NE_INTERNATIONAL_TREATIES', label: 'अन्तर्राष्ट्रिय सन्धिहरू (International Treaties)', shortLabel: 'अन्तर्राष्ट्रिय सन्धिहरू' },
+  { value: 'NE_HISTORICAL_DOCUMENTS', label: 'ऐतिहासिक दस्तावेजहरू (Historical Documents)', shortLabel: 'ऐतिहासिक दस्तावेजहरू' },
   { value: 'NE_OTHERS', label: 'अन्य (Others)', shortLabel: 'अन्य' },
 ] as const;
 

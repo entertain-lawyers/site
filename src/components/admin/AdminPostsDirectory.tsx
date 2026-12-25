@@ -15,6 +15,14 @@ import PostsTableClient, { type AdminPostRow } from '@/app/admin/posts/PostsTabl
 import { MotionButton } from '@/components/motion/primitives';
 import { batchResolvePostAuthorsForDisplay } from '@/lib/post-author';
 import { ArrowLeft, Scroll } from 'lucide-react';
+import {
+  findWpCategoryForSubKey,
+  getSubCategoriesForType,
+  getSubCategoryDef,
+  getSubCategoryWpIdsForType,
+  resolvePostSubCategory,
+  type WpCategoryLike,
+} from '@/lib/nepali-subcategories';
 
 const PER_PAGE = 20;
 
@@ -90,6 +98,7 @@ export default async function AdminPostsDirectory({
   status,
   search,
   category,
+  sub,
   page,
   mode = 'default',
 }: {
@@ -97,6 +106,7 @@ export default async function AdminPostsDirectory({
   status: string;
   search?: string;
   category?: number;
+  sub?: string;
   page: number;
   mode?: 'default' | 'nepali';
 }) {
@@ -108,14 +118,48 @@ export default async function AdminPostsDirectory({
 
   const isNepaliPortal = mode === 'nepali';
   const basePath = isNepaliPortal ? '/admin/nepali/posts' : '/admin/posts';
+  const activeSubDef = isNepaliPortal ? getSubCategoryDef(sub) : null;
+  const effectiveCategory = category ?? activeSubDef?.parentWpCategoryId;
   const activeQuickFilter = isNepaliPortal
-    ? NEPALI_QUICK_FILTERS.find((f) => f.category === category)
+    ? NEPALI_QUICK_FILTERS.find((f) => f.category === effectiveCategory)
     : undefined;
-  const resolvedCategories = activeQuickFilter?.categories
-    ? [...activeQuickFilter.categories]
-    : category
-      ? [category]
-      : undefined;
+  const hasWpAuth = hasWordPressCredentials(lang);
+
+  const categoryOutcome = await getWordPressCategories({
+    lang,
+    perPage: 100,
+    fields: 'id,name,slug,parent',
+    ...(isNepaliPortal ? { revalidate: 0, authenticated: hasWpAuth } : {}),
+    throwOnError: true,
+  })
+    .then((value) => ({ ok: true as const, value }))
+    .catch((error) => ({ ok: false as const, error }));
+
+  const categoryResult = categoryOutcome.ok
+    ? categoryOutcome.value
+    : { data: [] as Array<{ id: number; name: string; slug?: string; parent?: number }> };
+
+  let resolvedCategories: number[] | undefined;
+  let missingSubCategory = false;
+
+  if (activeSubDef) {
+    const matchedSubWpCat = findWpCategoryForSubKey(activeSubDef.key, categoryResult.data);
+    if (matchedSubWpCat?.id) {
+      resolvedCategories = [matchedSubWpCat.id];
+    } else {
+      resolvedCategories = undefined;
+      missingSubCategory = true;
+    }
+  } else if (activeQuickFilter?.categories) {
+    const extraSubIds =
+      activeQuickFilter.newType === 'NEPALI_MUKHYA_SAMACHAR' ||
+      activeQuickFilter.newType === 'NEPALI_NAJIRHARU'
+        ? getSubCategoryWpIdsForType(activeQuickFilter.newType, categoryResult.data)
+        : [];
+    resolvedCategories = Array.from(new Set([...activeQuickFilter.categories, ...extraSubIds]));
+  } else if (effectiveCategory) {
+    resolvedCategories = [effectiveCategory];
+  }
 
   const query = {
     lang,
@@ -126,37 +170,43 @@ export default async function AdminPostsDirectory({
     order: 'desc' as const,
     orderBy: status === 'draft' ? ('modified' as const) : ('date' as const),
   };
-  const hasWpAuth = hasWordPressCredentials(lang);
   const privateStatus = status === 'draft' || status === 'trash';
   const lockedPrivateStatus = privateStatus && !hasWpAuth;
 
-  const [listOutcome, counts, categoryOutcome] = await Promise.all([
-    lockedPrivateStatus
-      ? Promise.resolve({ ok: true as const, value: null })
-      : getWordPressPosts({
-          ...query,
-          embed: true,
-          throwOnError: true,
-          status: status === 'all' ? undefined : status,
-          authenticated: privateStatus,
-        })
-          .then((value) => ({ ok: true as const, value }))
-          .catch((error) => ({ ok: false as const, error })),
-    getStatusCounts(lang, search, resolvedCategories, hasWpAuth).catch(() => ({
-      all: undefined,
-      published: undefined,
-      drafts: undefined,
-      trashed: undefined,
-      failed: true,
-    })),
-    getWordPressCategories({ lang, perPage: 100, fields: 'id,name', throwOnError: true })
-      .then((value) => ({ ok: true as const, value }))
-      .catch((error) => ({ ok: false as const, error })),
-  ]);
+  const emptyListResult = { data: [], total: 0, totalPages: 0, page: 1, perPage: PER_PAGE };
+  const emptyCounts = {
+    all: 0,
+    published: 0,
+    drafts: hasWpAuth ? 0 : undefined,
+    trashed: hasWpAuth ? 0 : undefined,
+    failed: false,
+  };
+
+  const [listOutcome, counts] = missingSubCategory
+    ? [{ ok: true as const, value: emptyListResult }, emptyCounts]
+    : await Promise.all([
+        lockedPrivateStatus
+          ? Promise.resolve({ ok: true as const, value: null })
+          : getWordPressPosts({
+              ...query,
+              embed: true,
+              throwOnError: true,
+              status: status === 'all' ? undefined : status,
+              authenticated: privateStatus,
+            })
+              .then((value) => ({ ok: true as const, value }))
+              .catch((error) => ({ ok: false as const, error })),
+        getStatusCounts(lang, search, resolvedCategories, hasWpAuth).catch(() => ({
+          all: undefined,
+          published: undefined,
+          drafts: undefined,
+          trashed: undefined,
+          failed: true,
+        })),
+      ]);
 
   const listResult = listOutcome.ok ? listOutcome.value : null;
   const listError = listOutcome.ok ? null : listOutcome.error;
-  const categoryResult = categoryOutcome.ok ? categoryOutcome.value : { data: [] as Array<{ id: number; name: string }> };
   const errorId = listError ? randomUUID().slice(0, 8) : null;
   if (listError) console.error(`[${basePath}] ${errorId}`, listError);
 
@@ -173,12 +223,18 @@ export default async function AdminPostsDirectory({
   });
 
   const posts: AdminPostRow[] = sortedPosts.map((p) => {
-    const type = mapCategoryToType(p.categories, lang);
     const isModified = p.modified && p.modified !== p.date;
     const embedded = (p._embedded || undefined) as {
       author?: Array<{ name?: string } | number>;
-      'wp:term'?: Array<Array<{ name?: string }>>;
+      'wp:term'?: Array<Array<{ id?: number; name?: string; slug?: string }>>;
     } | undefined;
+    const embeddedTerms = embedded?.['wp:term']?.[0] as WpCategoryLike[] | undefined;
+    const subDef = lang === 'ne' ? resolvePostSubCategory(p.categories, categoryResult.data, embeddedTerms) : null;
+    let type = mapCategoryToType(p.categories, lang);
+    if (subDef && type === 'UNKNOWN') {
+      type = subDef.parentType;
+    }
+
     const authorRaw = Array.isArray(embedded?.author) ? embedded.author[0] : undefined;
     const authorDetails = resolvedAuthors.get(String(p.id));
     const authorName =
@@ -206,6 +262,7 @@ export default async function AdminPostsDirectory({
       id: String(p.id),
       titleHtml: sanitizeHtml((p.title?.rendered || '') + statusSuffix),
       type,
+      subLabel: subDef?.label ?? null,
       status: p.status === 'publish' ? 'PUBLISHED' : p.status === 'trash' ? 'TRASH' : 'DRAFT',
       authorName,
       author,
@@ -223,16 +280,22 @@ export default async function AdminPostsDirectory({
   const buildUrl = (overrides: {
     nextStatus?: string;
     nextCategory?: number;
+    nextSub?: string;
     nextPage?: number;
     clearCategory?: boolean;
+    clearSub?: boolean;
   } = {}) => {
     const params = new URLSearchParams();
     if (!isNepaliPortal && lang === 'ne') params.set('lang', 'ne');
     const s = overrides.nextStatus ?? status;
     if (s !== 'all') params.set('status', s);
     if (search) params.set('search', search);
-    const cat = overrides.clearCategory ? undefined : (overrides.nextCategory ?? category);
+    const cat = overrides.clearCategory ? undefined : (overrides.nextCategory ?? effectiveCategory);
     if (cat) params.set('category', String(cat));
+    const nextSubVal = overrides.clearCategory || overrides.clearSub
+      ? undefined
+      : (overrides.nextSub ?? activeSubDef?.key);
+    if (nextSubVal) params.set('sub', nextSubVal);
     if (overrides.nextPage && overrides.nextPage > 1) params.set('page', String(overrides.nextPage));
     const qs = params.toString();
     return `${basePath}${qs ? `?${qs}` : ''}`;
@@ -258,8 +321,17 @@ export default async function AdminPostsDirectory({
   const shownTotal = activeCount ?? listResult?.total;
 
   const createHref = isNepaliPortal
-    ? `/admin/nepali/posts/new${activeQuickFilter?.newType ? `?type=${activeQuickFilter.newType}` : ''}`
+    ? activeSubDef
+      ? `/admin/nepali/posts/new?type=${activeSubDef.parentType}&sub=${activeSubDef.key}`
+      : `/admin/nepali/posts/new${activeQuickFilter?.newType ? `?type=${activeQuickFilter.newType}` : ''}`
     : `/admin/posts/new${lang === 'ne' ? '?lang=ne' : ''}`;
+
+  const subFilterType =
+    activeSubDef?.parentType ??
+    (activeQuickFilter?.newType === 'NEPALI_MUKHYA_SAMACHAR' || activeQuickFilter?.newType === 'NEPALI_NAJIRHARU'
+      ? activeQuickFilter.newType
+      : null);
+  const subFilterOptions = subFilterType ? getSubCategoriesForType(subFilterType) : [];
 
   return (
     <div className="py-10 px-4 sm:px-6 lg:px-8 max-w-[1400px] mx-auto">
@@ -325,27 +397,72 @@ export default async function AdminPostsDirectory({
 
       {/* Nepali quick category tabs */}
       {isNepaliPortal && (
-        <div className="mb-5 flex flex-wrap items-center gap-2">
-          {NEPALI_QUICK_FILTERS.map((item) => {
-            const active = category === item.category;
-            return (
+        <div className="mb-5 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {NEPALI_QUICK_FILTERS.map((item) => {
+              const active = effectiveCategory === item.category;
+              return (
+                <Link
+                  key={item.label}
+                  href={buildUrl({
+                    nextCategory: item.category,
+                    clearCategory: item.category === undefined,
+                    clearSub: true,
+                    nextPage: 1,
+                  })}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
+                    active
+                      ? 'bg-accent text-white shadow-sm'
+                      : 'bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 text-text-secondary hover:text-navy dark:hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+
+          {subFilterOptions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pl-1">
+              <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider mr-1">
+                उप-वर्ग:
+              </span>
               <Link
-                key={item.label}
                 href={buildUrl({
-                  nextCategory: item.category,
-                  clearCategory: item.category === undefined,
+                  nextCategory: effectiveCategory,
+                  clearSub: true,
                   nextPage: 1,
                 })}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
-                  active
-                    ? 'bg-accent text-white shadow-sm'
-                    : 'bg-white dark:bg-zinc-900 border border-black/10 dark:border-white/10 text-text-secondary hover:text-navy dark:hover:text-white'
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  !activeSubDef
+                    ? 'bg-navy text-white dark:bg-white dark:text-navy shadow-2xs'
+                    : 'bg-slate-100 dark:bg-zinc-800 text-text-secondary hover:text-navy dark:hover:text-white'
                 }`}
               >
-                {item.label}
+                सबै
               </Link>
-            );
-          })}
+              {subFilterOptions.map((opt) => {
+                const isSubActive = activeSubDef?.key === opt.key;
+                return (
+                  <Link
+                    key={opt.key}
+                    href={buildUrl({
+                      nextCategory: opt.parentWpCategoryId,
+                      nextSub: opt.key,
+                      nextPage: 1,
+                    })}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors font-nepali ${
+                      isSubActive
+                        ? 'bg-navy text-white dark:bg-white dark:text-navy shadow-2xs'
+                        : 'bg-slate-100 dark:bg-zinc-800 text-text-secondary hover:text-navy dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

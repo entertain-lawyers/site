@@ -4,6 +4,7 @@ import NewPostClient from '@/app/admin/posts/new/NewPostClient';
 import { getWordPressWriteBlock, hasWordPressCredentials } from '@/lib/wordpress';
 import { listLocalAuthorsWithStatus } from '@/lib/content-authors';
 import type { PostType } from '@/lib/post-preview';
+import { getSubCategoryDef, isValidSubCategoryForType } from '@/lib/nepali-subcategories';
 
 const ALLOWED_NEPALI_TYPES: ReadonlySet<PostType> = new Set([
   'NEPALI_SAMANYA_SAMACHAR',
@@ -16,7 +17,7 @@ const ALLOWED_NEPALI_TYPES: ReadonlySet<PostType> = new Set([
 export default async function NewNepaliPostPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string }>;
+  searchParams: Promise<{ type?: string; sub?: string }>;
 }) {
   const session = await auth();
 
@@ -24,10 +25,17 @@ export default async function NewNepaliPostPage({
     redirect('/');
   }
 
-  const { type } = await searchParams;
+  const { type, sub } = await searchParams;
+  const subDef = getSubCategoryDef(sub);
+
   const defaultType = ALLOWED_NEPALI_TYPES.has(type as PostType)
     ? (type as PostType)
-    : 'NEPALI_SAMANYA_SAMACHAR';
+    : subDef
+      ? subDef.parentType
+      : 'NEPALI_SAMANYA_SAMACHAR';
+
+  const defaultSubCategory =
+    subDef && isValidSubCategoryForType(subDef.key, defaultType) ? subDef.key : undefined;
 
   const { authors, authorMappingAvailable } = await listLocalAuthorsWithStatus();
 
@@ -35,8 +43,13 @@ export default async function NewNepaliPostPage({
     <NewPostClient
       defaultLang="ne"
       defaultType={defaultType}
+      defaultSubCategory={defaultSubCategory}
       nepaliOnly={true}
-      backHref="/admin/nepali/posts"
+      backHref={
+        defaultSubCategory && subDef
+          ? `/admin/nepali/posts?category=${subDef.parentWpCategoryId}&sub=${defaultSubCategory}`
+          : '/admin/nepali/posts'
+      }
       editBasePath="/admin/nepali/posts"
       canSave={hasWordPressCredentials('ne')}
       uploadBlockedReasons={{
