@@ -12,13 +12,19 @@ const RichTextEditor = dynamic(() => import('@/components/editor/RichTextEditor'
 });
 import WordPressCredentialsNotice from '@/components/admin/WordPressCredentialsNotice';
 import FeaturedImagePanel from '@/components/admin/FeaturedImagePanel';
-import PostPdfPanel, { appendPdfLinkToHtml } from '@/components/admin/PostPdfPanel';
+import { PostPublishingModeBar, PostPdfUploadCard } from '@/components/admin/PostPublishingModeBar';
 import AuthorSelect from '@/components/admin/AuthorSelect';
 import type { AuthorOption } from '@/lib/content-authors';
 import type { FeaturedImageSelection } from '@/lib/wordpress-media';
 import { writePostPreviewDraft, type PostType } from '@/lib/post-preview';
 import { articleHtmlToEditorHtml, editorHtmlToArticleHtml } from '@/lib/editor-html';
 import { htmlToText } from '@/lib/html';
+import {
+  composePostContentWithPdf,
+  detectInitialPostPublishState,
+  type PostPublishMode,
+} from '@/lib/post-pdf';
+import { isSafeAssetUrl } from '@/lib/url-validation';
 import { AnimatePresence, Appear, MotionButton } from '@/components/motion/primitives';
 
 const POST_TYPE_LABELS: Record<string, string> = {
@@ -93,8 +99,11 @@ export default function EditPostClient({
   const resolvedBackHref =
     backHref ?? (nepaliOnly ? '/admin/nepali/posts' : post.lang === 'ne' ? '/admin/posts?lang=ne' : '/admin/posts');
   const [title, setTitle] = useState(post.title);
+  const [initialPdfState] = useState(() => detectInitialPostPublishState(post.content));
   // Quill needs blank lines between paragraphs; preview and save convert back.
-  const [content, setContent] = useState(() => articleHtmlToEditorHtml(post.content));
+  const [content, setContent] = useState(() => articleHtmlToEditorHtml(initialPdfState.writtenHtml));
+  const [publishMode, setPublishMode] = useState<PostPublishMode>(initialPdfState.mode);
+  const [pdfUrl, setPdfUrl] = useState(initialPdfState.pdfUrl);
   const [type, setType] = useState<PostType>(post.type as PostType);
   const [isPublished, setIsPublished] = useState(post.status === 'PUBLISHED');
   const [featuredImage, setFeaturedImage] = useState<FeaturedImageSelection | null>(post.featuredImage);
@@ -102,6 +111,9 @@ export default function EditPostClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [publishedPost, setPublishedPost] = useState<{ id: string; url?: string; isPublished: boolean } | null>(null);
+
+  const showModeSelector = post.lang === 'ne' || Boolean(initialPdfState.pdfUrl);
+  const effectiveMode: PostPublishMode = showModeSelector ? publishMode : 'WRITE';
 
   // Authors/editors from User Management and Roles (Admin & Editor)
   const authorOptions = authors;
@@ -115,10 +127,16 @@ export default function EditPostClient({
 
   const handlePreview = () => {
     const selectedAuthorObj = authors.find((a) => a.id === selectedAuthorId) || null;
+    const previewHtml = composePostContentWithPdf(
+      editorHtmlToArticleHtml(content),
+      pdfUrl,
+      effectiveMode,
+      post.lang
+    );
     writePostPreviewDraft({
       contentType: 'POST',
       title: title || 'Untitled Draft',
-      content: editorHtmlToArticleHtml(content),
+      content: previewHtml,
       type: POST_TYPE_LABELS[type] || type,
       featuredImage: featuredImage?.url ?? null,
       editorUrl: nepaliOnly ? `/admin/nepali/posts/${post.id}/edit` : `/admin/posts/${post.id}/edit?lang=${post.lang}`,
@@ -137,11 +155,25 @@ export default function EditPostClient({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Quill's semantic HTML renders an empty editor as <p></p> (and it used
-    // to be <p><br></p>), so tag-strip instead of string-comparing. An
-    // image-only or PDF-only post still counts as content.
-    if (!htmlToText(content) && !/<img\b/i.test(content) && !/<a\b[^>]*href=/i.test(content)) {
-      setError('Content cannot be empty (write text or attach a PDF/image).');
+    const trimmedPdf = pdfUrl.trim();
+    const hasWritten = Boolean(
+      htmlToText(content) || /<img\b/i.test(content) || /<a\b[^>]*href=/i.test(content)
+    );
+
+    if ((effectiveMode === 'PDF' || effectiveMode === 'BOTH') && !trimmedPdf) {
+      setError('Please upload a PDF document or enter an external PDF URL.');
+      return;
+    }
+    if ((effectiveMode === 'PDF' || effectiveMode === 'BOTH') && trimmedPdf && !isSafeAssetUrl(trimmedPdf)) {
+      setError('Please provide a valid http(s) or uploaded PDF URL.');
+      return;
+    }
+    if ((effectiveMode === 'WRITE' || effectiveMode === 'BOTH') && !hasWritten) {
+      setError(
+        effectiveMode === 'BOTH'
+          ? 'Please write article content or switch to "Upload PDF Document" mode.'
+          : 'Content cannot be empty.'
+      );
       return;
     }
 
@@ -149,10 +181,16 @@ export default function EditPostClient({
     setError('');
 
     try {
+      const finalHtml = composePostContentWithPdf(
+        editorHtmlToArticleHtml(content),
+        trimmedPdf,
+        effectiveMode,
+        post.lang
+      );
       const res = await updatePostAction({
         id: Number(post.id),
         title,
-        content: editorHtmlToArticleHtml(content),
+        content: finalHtml,
         // Omit an unchanged type (which can be UNKNOWN for categories the
         // type list does not map) so the schema accepts it.
         type: type === post.type ? undefined : type,
@@ -253,6 +291,12 @@ export default function EditPostClient({
       )}
       </AnimatePresence>
 
+      {showModeSelector && (
+        <div className="w-full max-w-[1248px] mx-auto">
+          <PostPublishingModeBar mode={publishMode} onChange={setPublishMode} lang={post.lang} />
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="flex-1 flex flex-col gap-10 lg:min-h-0 lg:grid lg:grid-cols-[minmax(0,860px)_340px] lg:justify-center lg:gap-12 lg:items-stretch lg:grid-rows-[minmax(0,1fr)]">
 
         {/* Left Column: Main Editor — same width as the public article column */}
@@ -270,10 +314,16 @@ export default function EditPostClient({
             />
           </div>
 
-          <div className="space-y-2">
-            <label className="block text-sm font-bold text-navy dark:text-white mb-2">Content</label>
-            <RichTextEditor value={content} onChange={setContent} scrollMode="document" />
-          </div>
+          {showModeSelector && (effectiveMode === 'PDF' || effectiveMode === 'BOTH') && (
+            <PostPdfUploadCard value={pdfUrl} onChange={setPdfUrl} lang={post.lang} />
+          )}
+
+          {(effectiveMode === 'WRITE' || effectiveMode === 'BOTH') && (
+            <div className="space-y-2">
+              <label className="block text-sm font-bold text-navy dark:text-white mb-2">Content</label>
+              <RichTextEditor value={content} onChange={setContent} scrollMode="document" />
+            </div>
+          )}
         </div>
 
         {/* Right Column: Settings */}
@@ -375,7 +425,7 @@ export default function EditPostClient({
 
             {supportsPdfAndWritten && (
               <div className="rounded-xl border border-accent/20 bg-accent/5 p-3 text-xs text-navy dark:text-zinc-200 leading-relaxed">
-                <strong>मुख्य फैसला / नजिरहरु:</strong> तपाईंले <strong>लेख (Written)</strong> मात्र, <strong>PDF</strong> मात्र (तलबाट अपलोड गर्नुहोस्), वा <strong>दुवै</strong> राख्न सक्नुहुन्छ।
+                <strong>मुख्य फैसला / नजिरहरु:</strong> माथिको Publishing Mode बाट <strong>PDF अपलोड मात्र</strong>, <strong>लेख (Written) मात्र</strong>, वा <strong>दुवै (PDF + Write)</strong> छान्नुहोस्।
               </div>
             )}
 
@@ -389,26 +439,12 @@ export default function EditPostClient({
             )}
           </div>
 
-          {supportsPdfAndWritten && (
-            <PostPdfPanel
-              lang={post.lang}
-              onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, post.lang))}
-            />
-          )}
-
           <FeaturedImagePanel
             lang={post.lang}
             value={featuredImage}
             onChange={setFeaturedImage}
             uploadBlockedReason={uploadBlockedReason}
           />
-
-          {!supportsPdfAndWritten && (
-            <PostPdfPanel
-              lang={post.lang}
-              onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, post.lang))}
-            />
-          )}
 
         </div>
       </form>

@@ -10,7 +10,7 @@ const RichTextEditor = dynamic(() => import('@/components/editor/RichTextEditor'
 });
 import WordPressCredentialsNotice from '@/components/admin/WordPressCredentialsNotice';
 import FeaturedImagePanel from '@/components/admin/FeaturedImagePanel';
-import PostPdfPanel, { appendPdfLinkToHtml } from '@/components/admin/PostPdfPanel';
+import { PostPublishingModeBar, PostPdfUploadCard } from '@/components/admin/PostPublishingModeBar';
 import AuthorSelect from '@/components/admin/AuthorSelect';
 import type { AuthorOption } from '@/lib/content-authors';
 import type { FeaturedImageSelection } from '@/lib/wordpress-media';
@@ -18,6 +18,8 @@ import { createPostAction } from '@/modules/admin/admin-post.actions';
 import { writePostPreviewDraft, type PostType } from '@/lib/post-preview';
 import { editorHtmlToArticleHtml } from '@/lib/editor-html';
 import { htmlToText } from '@/lib/html';
+import { composePostContentWithPdf, type PostPublishMode } from '@/lib/post-pdf';
+import { isSafeAssetUrl } from '@/lib/url-validation';
 import { AnimatePresence, Appear, MotionButton } from '@/components/motion/primitives';
 
 const POST_TYPE_LABELS: Record<string, string> = {
@@ -81,11 +83,15 @@ export default function NewPostClient({
   const resolvedBackHref =
     backHref ?? (nepaliOnly ? '/admin/nepali/posts' : defaultLang === 'ne' ? '/admin/posts?lang=ne' : '/admin/posts');
 
+  const initialType: PostType =
+    defaultType || (defaultLang === 'ne' || nepaliOnly ? 'NEPALI_SAMANYA_SAMACHAR' : 'NEWS');
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<PostType>(
-    defaultType || (defaultLang === 'ne' || nepaliOnly ? 'NEPALI_SAMANYA_SAMACHAR' : 'NEWS')
-  );
+  const [type, setType] = useState<PostType>(initialType);
   const [content, setContent] = useState('');
+  const [publishMode, setPublishMode] = useState<PostPublishMode>(() =>
+    initialType === 'NEPALI_MUKHYA_SAMACHAR' || initialType === 'NEPALI_NAJIRHARU' ? 'PDF' : 'WRITE'
+  );
+  const [pdfUrl, setPdfUrl] = useState('');
   const [isPublished, setIsPublished] = useState(false);
   const [featuredImage, setFeaturedImage] = useState<FeaturedImageSelection | null>(null);
   const [featuredNotice, setFeaturedNotice] = useState<string | null>(null);
@@ -94,6 +100,7 @@ export default function NewPostClient({
   // The post is created in the WordPress install its type belongs to, and a
   // media id only exists in that install's library.
   const lang = type.startsWith('NEPALI_') ? 'ne' : 'en';
+  const effectiveMode: PostPublishMode = lang === 'ne' ? publishMode : 'WRITE';
   // Authors/editors from User Management and Roles (Admin & Editor)
   const authorOptions = authors;
   const selectedAuthorId = authorOptions.some((author) => author.id === authorUserId)
@@ -116,6 +123,15 @@ export default function NewPostClient({
         `The featured image was removed because it belongs to the ${featuredImage.lang === 'ne' ? 'Nepali' : 'English'} Media Library. Choose one from the ${nextLang === 'ne' ? 'Nepali' : 'English'} library.`
       );
     }
+    if (nextLang !== 'ne') {
+      setPublishMode('WRITE');
+    } else if (
+      (next === 'NEPALI_MUKHYA_SAMACHAR' || next === 'NEPALI_NAJIRHARU') &&
+      !htmlToText(content) &&
+      !pdfUrl.trim()
+    ) {
+      setPublishMode('PDF');
+    }
     setType(next);
   };
 
@@ -128,10 +144,16 @@ export default function NewPostClient({
     // Eyebrow label mirrors the real detail pages (Nepali types show
     // their Nepali labels; English types show NEWS/BLOG/…).
     const selectedAuthorObj = authors.find((a) => a.id === selectedAuthorId) || null;
+    const previewHtml = composePostContentWithPdf(
+      editorHtmlToArticleHtml(content),
+      pdfUrl,
+      effectiveMode,
+      lang
+    );
     writePostPreviewDraft({
       contentType: 'POST',
       title: title || 'Untitled Draft',
-      content: editorHtmlToArticleHtml(content),
+      content: previewHtml,
       type: POST_TYPE_LABELS[type] || type,
       featuredImage: featuredImage?.url ?? null,
       editorUrl: `/admin/posts/new${defaultLang === 'ne' ? '?lang=ne' : ''}`,
@@ -150,10 +172,25 @@ export default function NewPostClient({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Quill's semantic HTML renders an empty editor as <p></p>, so tag-strip
-    // instead of string-comparing. An image-only note still counts.
-    if (!htmlToText(content) && !/<img\b/i.test(content) && !/<a\b[^>]*href=/i.test(content)) {
-      setError('Content cannot be empty (write text or attach a PDF/image).');
+    const trimmedPdf = pdfUrl.trim();
+    const hasWritten = Boolean(
+      htmlToText(content) || /<img\b/i.test(content) || /<a\b[^>]*href=/i.test(content)
+    );
+
+    if ((effectiveMode === 'PDF' || effectiveMode === 'BOTH') && !trimmedPdf) {
+      setError('Please upload a PDF document or enter an external PDF URL.');
+      return;
+    }
+    if ((effectiveMode === 'PDF' || effectiveMode === 'BOTH') && trimmedPdf && !isSafeAssetUrl(trimmedPdf)) {
+      setError('Please provide a valid http(s) or uploaded PDF URL.');
+      return;
+    }
+    if ((effectiveMode === 'WRITE' || effectiveMode === 'BOTH') && !hasWritten) {
+      setError(
+        effectiveMode === 'BOTH'
+          ? 'Please write article content or switch to "Upload PDF Document" mode.'
+          : 'Content cannot be empty.'
+      );
       return;
     }
 
@@ -161,10 +198,16 @@ export default function NewPostClient({
     setError('');
 
     try {
+      const finalHtml = composePostContentWithPdf(
+        editorHtmlToArticleHtml(content),
+        trimmedPdf,
+        effectiveMode,
+        lang
+      );
       const res = await createPostAction({
         title,
         type,
-        content: editorHtmlToArticleHtml(content),
+        content: finalHtml,
         isPublished,
         ...(selectedAuthorId ? { authorUserId: selectedAuthorId } : {}),
         ...(featuredImage && featuredImage.lang === lang ? { featuredMediaId: featuredImage.id } : {}),
@@ -258,6 +301,12 @@ export default function NewPostClient({
       )}
       </AnimatePresence>
 
+      {lang === 'ne' && (
+        <div className="w-full max-w-[1248px] mx-auto">
+          <PostPublishingModeBar mode={publishMode} onChange={setPublishMode} lang={lang} />
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="flex-1 flex flex-col gap-10 lg:min-h-0 lg:grid lg:grid-cols-[minmax(0,860px)_340px] lg:justify-center lg:gap-12 lg:items-stretch lg:grid-rows-[minmax(0,1fr)]">
 
         {/* Left Column: Main Editor — same width as the public article column */}
@@ -275,10 +324,16 @@ export default function NewPostClient({
             />
           </div>
 
-          <div className="flex-1 flex flex-col min-h-0 space-y-2">
-            <label className="block text-sm font-bold text-navy dark:text-white mb-2">Content</label>
-            <RichTextEditor value={content} onChange={setContent} scrollMode="document" />
-          </div>
+          {lang === 'ne' && (effectiveMode === 'PDF' || effectiveMode === 'BOTH') && (
+            <PostPdfUploadCard value={pdfUrl} onChange={setPdfUrl} lang={lang} />
+          )}
+
+          {(effectiveMode === 'WRITE' || effectiveMode === 'BOTH') && (
+            <div className="flex-1 flex flex-col min-h-0 space-y-2">
+              <label className="block text-sm font-bold text-navy dark:text-white mb-2">Content</label>
+              <RichTextEditor value={content} onChange={setContent} scrollMode="document" />
+            </div>
+          )}
         </div>
 
         {/* Right Column: Settings */}
@@ -396,7 +451,7 @@ export default function NewPostClient({
 
             {supportsPdfAndWritten && (
               <div className="rounded-xl border border-accent/20 bg-accent/5 p-3 text-xs text-navy dark:text-zinc-200 leading-relaxed">
-                <strong>मुख्य फैसला / नजिरहरु:</strong> तपाईंले <strong>लेख (Written)</strong> मात्र, <strong>PDF</strong> मात्र (तलबाट अपलोड गर्नुहोस्), वा <strong>दुवै</strong> राख्न सक्नुहुन्छ।
+                <strong>मुख्य फैसला / नजिरहरु:</strong> माथिको Publishing Mode बाट <strong>PDF अपलोड मात्र</strong>, <strong>लेख (Written) मात्र</strong>, वा <strong>दुवै (PDF + Write)</strong> छान्नुहोस्।
               </div>
             )}
 
@@ -410,13 +465,6 @@ export default function NewPostClient({
             )}
           </div>
 
-          {supportsPdfAndWritten && (
-            <PostPdfPanel
-              lang={lang}
-              onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, lang))}
-            />
-          )}
-
           <FeaturedImagePanel
             lang={lang}
             value={featuredImage}
@@ -424,13 +472,6 @@ export default function NewPostClient({
             uploadBlockedReason={uploadBlockedReasons[lang]}
             notice={featuredNotice}
           />
-
-          {!supportsPdfAndWritten && (
-            <PostPdfPanel
-              lang={lang}
-              onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, lang))}
-            />
-          )}
 
         </div>
       </form>
