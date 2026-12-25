@@ -1,7 +1,6 @@
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { getWordPressPosts, hasWordPressCredentials } from '@/lib/wordpress';
-import { unstable_cache } from 'next/cache';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -37,37 +36,6 @@ async function safeWpCount(categories: number[]): Promise<number | null> {
   }
 }
 
-const getCachedNepaliSectionCounts = unstable_cache(
-  async () => {
-    const [
-      samanyaCount,
-      adalatCount,
-      mukhyaCount,
-      najirCount,
-      blogCount,
-      ainCount,
-    ] = await Promise.all([
-      safeWpCount([58, 65, 66]),
-      safeWpCount([56, 68, 55, 69]),
-      safeWpCount([58, 63]),
-      safeWpCount([57, 79]),
-      safeWpCount([61, 60]),
-      prisma.actLaw.count({ where: { category: { startsWith: 'NE_' } } }).catch(() => 0),
-    ]);
-
-    return {
-      samanyaCount,
-      adalatCount,
-      mukhyaCount,
-      najirCount,
-      blogCount,
-      ainCount,
-    };
-  },
-  ['nepali-admin-section-counts'],
-  { revalidate: 60 }
-);
-
 export default async function AdminNepaliHubPage() {
   const session = await auth();
   if (!session?.user?.id || (session.user.role !== 'ADMIN' && session.user.role !== 'EDITOR')) {
@@ -76,14 +44,21 @@ export default async function AdminNepaliHubPage() {
 
   const hasNepaliWpAuth = hasWordPressCredentials('ne');
 
-  const {
+  const [
     samanyaCount,
     adalatCount,
     mukhyaCount,
     najirCount,
     blogCount,
     ainCount,
-  } = await getCachedNepaliSectionCounts();
+  ] = await Promise.all([
+    safeWpCount([58, 65, 66]),
+    safeWpCount([56, 68, 55, 69]),
+    safeWpCount([58, 63]),
+    safeWpCount([57, 79]),
+    safeWpCount([61, 60]),
+    prisma.actLaw.count({ where: { category: { startsWith: 'NE_' } } }).catch(() => 0),
+  ]);
 
   const sections = [
     {

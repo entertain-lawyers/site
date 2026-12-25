@@ -19,12 +19,12 @@ import { ArrowLeft, Scroll } from 'lucide-react';
 const PER_PAGE = 20;
 
 const NEPALI_QUICK_FILTERS = [
-  { label: 'सबै (All)', category: undefined, newType: undefined },
-  { label: 'सामान्य समाचार', category: 58, newType: 'NEPALI_SAMANYA_SAMACHAR' },
-  { label: 'अदालत समाचार', category: 56, newType: 'NEPALI_ADALAT_SAMACHAR' },
-  { label: 'मुख्य फैसला', category: 63, newType: 'NEPALI_MUKHYA_SAMACHAR' },
-  { label: 'नजिरहरु', category: 57, newType: 'NEPALI_NAJIRHARU' },
-  { label: 'ब्लग, बिचार, अन्य', category: 61, newType: 'NEPALI_BLOG_BICHAR' },
+  { label: 'सबै (All)', category: undefined, categories: undefined, newType: undefined },
+  { label: 'सामान्य समाचार', category: 58, categories: [58, 65, 66], newType: 'NEPALI_SAMANYA_SAMACHAR' },
+  { label: 'अदालत समाचार', category: 56, categories: [56, 68, 55, 69], newType: 'NEPALI_ADALAT_SAMACHAR' },
+  { label: 'मुख्य फैसला', category: 63, categories: [58, 63], newType: 'NEPALI_MUKHYA_SAMACHAR' },
+  { label: 'नजिरहरु', category: 57, categories: [57, 79], newType: 'NEPALI_NAJIRHARU' },
+  { label: 'ब्लग, बिचार, अन्य', category: 61, categories: [61, 60], newType: 'NEPALI_BLOG_BICHAR' },
 ] as const;
 
 function credentialHint(lang: 'en' | 'ne'): string {
@@ -55,7 +55,7 @@ function describeWordPressError(error: unknown, lang: 'en' | 'ne'): string {
   return 'WordPress could not be reached. Try again in a moment.';
 }
 
-async function getStatusCounts(lang: 'en' | 'ne', search?: string, category?: number, hasWpAuth = false) {
+async function getStatusCounts(lang: 'en' | 'ne', search?: string, categories?: number[], hasWpAuth = false) {
   const base = {
     lang,
     perPage: 1,
@@ -63,7 +63,7 @@ async function getStatusCounts(lang: 'en' | 'ne', search?: string, category?: nu
     embed: false as const,
     fields: 'id',
     search,
-    categories: category ? [category] : undefined,
+    categories,
     throwOnError: true,
   };
   const settled = await Promise.allSettled([
@@ -111,13 +111,18 @@ export default async function AdminPostsDirectory({
   const activeQuickFilter = isNepaliPortal
     ? NEPALI_QUICK_FILTERS.find((f) => f.category === category)
     : undefined;
+  const resolvedCategories = activeQuickFilter?.categories
+    ? [...activeQuickFilter.categories]
+    : category
+      ? [category]
+      : undefined;
 
   const query = {
     lang,
     perPage: PER_PAGE,
     page,
     search,
-    categories: category ? [category] : undefined,
+    categories: resolvedCategories,
     order: 'desc' as const,
     orderBy: status === 'draft' ? ('modified' as const) : ('date' as const),
   };
@@ -137,7 +142,7 @@ export default async function AdminPostsDirectory({
         })
           .then((value) => ({ ok: true as const, value }))
           .catch((error) => ({ ok: false as const, error })),
-    getStatusCounts(lang, search, category, hasWpAuth).catch(() => ({
+    getStatusCounts(lang, search, resolvedCategories, hasWpAuth).catch(() => ({
       all: undefined,
       published: undefined,
       drafts: undefined,

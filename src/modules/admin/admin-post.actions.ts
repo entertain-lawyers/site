@@ -39,6 +39,8 @@ function revalidatePostRoutes(lang: 'en' | 'ne', postId?: string | number) {
   revalidatePath('/admin/posts');
   revalidatePath('/');
   if (lang === 'ne') {
+    revalidatePath('/admin/nepali');
+    revalidatePath('/admin/nepali/posts');
     for (const p of NEPALI_CATEGORY_PATHS) revalidatePath(p);
     if (postId !== undefined) revalidatePath(`/nepali/post/${postId}`);
   } else {
