@@ -15,6 +15,7 @@ import {
   FileText,
 } from 'lucide-react';
 import WordPressCredentialsNotice from '@/components/admin/WordPressCredentialsNotice';
+import AdminNepaliAddMenu, { type AdminNepaliAddOption } from '@/components/admin/AdminNepaliAddMenu';
 import {
   findWpCategoryForSubKey,
   getSubCategoriesForType,
@@ -95,24 +96,28 @@ export default async function AdminNepaliHubPage() {
   );
   const ainCount = Array.from(ainCountByCat.values()).reduce((sum, n) => sum + n, 0);
 
-  const buildSubSections = (type: 'NEPALI_MUKHYA_SAMACHAR' | 'NEPALI_NAJIRHARU') =>
-    getSubCategoriesForType(type).map((sub) => {
+  const buildPostAddOptions = (
+    type: 'NEPALI_MUKHYA_SAMACHAR' | 'NEPALI_NAJIRHARU',
+    generalLabel: string
+  ): AdminNepaliAddOption[] => [
+    {
+      label: generalLabel,
+      href: `/admin/nepali/posts/new?type=${type}`,
+    },
+    ...getSubCategoriesForType(type).map((sub) => {
       const matched = findWpCategoryForSubKey(sub.key, wpCategories);
       return {
-        key: sub.key,
         label: sub.label,
+        href: `/admin/nepali/posts/new?type=${sub.parentType}&sub=${sub.key}`,
         count: matched ? matched.count : wpCategories.length > 0 ? 0 : null,
-        newHref: `/admin/nepali/posts/new?type=${sub.parentType}&sub=${sub.key}`,
-        manageHref: `/admin/nepali/posts?category=${sub.parentWpCategoryId}&sub=${sub.key}`,
       };
-    });
+    }),
+  ];
 
-  const ainSubSections = NEPALI_ACT_CATEGORIES.map((cat) => ({
-    key: cat.value,
+  const ainAddOptions: AdminNepaliAddOption[] = NEPALI_ACT_CATEGORIES.map((cat) => ({
     label: cat.shortLabel,
+    href: `/admin/nepali/acts/new?category=${cat.value}`,
     count: ainCountByCat.get(cat.value) ?? 0,
-    newHref: `/admin/nepali/acts/new?category=${cat.value}`,
-    manageHref: `/admin/nepali/acts?category=${cat.value}`,
   }));
 
   const sections = [
@@ -125,7 +130,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/posts?category=58',
       newHref: '/admin/nepali/posts/new?type=NEPALI_SAMANYA_SAMACHAR',
       liveHref: '/nepali/samanya-samachar',
-      subSections: null,
+      addOptions: null as AdminNepaliAddOption[] | null,
     },
     {
       title: 'अदालत समाचार',
@@ -136,7 +141,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/posts?category=56',
       newHref: '/admin/nepali/posts/new?type=NEPALI_ADALAT_SAMACHAR',
       liveHref: '/nepali/adalat-samachar',
-      subSections: null,
+      addOptions: null as AdminNepaliAddOption[] | null,
     },
     {
       title: 'मुख्य फैसला',
@@ -147,7 +152,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/posts?category=63',
       newHref: '/admin/nepali/posts/new?type=NEPALI_MUKHYA_SAMACHAR',
       liveHref: '/nepali/mukhya-faisla',
-      subSections: buildSubSections('NEPALI_MUKHYA_SAMACHAR'),
+      addOptions: buildPostAddOptions('NEPALI_MUKHYA_SAMACHAR', 'सामान्य (मुख्य फैसला)'),
     },
     {
       title: 'नजिरहरु',
@@ -158,7 +163,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/posts?category=57',
       newHref: '/admin/nepali/posts/new?type=NEPALI_NAJIRHARU',
       liveHref: '/nepali/najirharu',
-      subSections: buildSubSections('NEPALI_NAJIRHARU'),
+      addOptions: buildPostAddOptions('NEPALI_NAJIRHARU', 'सामान्य (नजिरहरु)'),
     },
     {
       title: 'ऐन तथा कानून',
@@ -169,7 +174,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/acts',
       newHref: '/admin/nepali/acts/new',
       liveHref: '/nepali/ain-kanun',
-      subSections: ainSubSections,
+      addOptions: ainAddOptions,
     },
     {
       title: 'ब्लग, बिचार, अन्य',
@@ -180,7 +185,7 @@ export default async function AdminNepaliHubPage() {
       manageHref: '/admin/nepali/posts?category=61',
       newHref: '/admin/nepali/posts/new?type=NEPALI_BLOG_BICHAR',
       liveHref: '/nepali/blog-bichar',
-      subSections: null,
+      addOptions: null as AdminNepaliAddOption[] | null,
     },
   ];
 
@@ -250,54 +255,21 @@ export default async function AdminNepaliHubPage() {
                 <h2 className="text-xl font-extrabold text-navy dark:text-white tracking-tight">
                   {section.title}
                 </h2>
-
-                {section.subSections && section.subSections.length > 0 && (
-                  <div className="mt-4 space-y-2 border-t border-black/5 dark:border-white/5 pt-3.5">
-                    {section.subSections.map((sub) => (
-                      <div
-                        key={sub.key}
-                        className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-zinc-800/60 px-3 py-2 border border-black/5 dark:border-white/5"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-xs font-bold text-navy dark:text-slate-100 truncate font-nepali">
-                            {sub.label}
-                          </span>
-                          {sub.count !== null && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white dark:bg-zinc-900 text-text-muted border border-black/5 dark:border-white/10 tabular-nums">
-                              {sub.count}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <Link
-                            href={sub.newHref}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent/10 text-accent hover:bg-accent hover:text-white text-[11px] font-bold transition-colors"
-                          >
-                            <Plus className="h-3 w-3" aria-hidden="true" />
-                            Post
-                          </Link>
-                          <Link
-                            href={sub.manageHref}
-                            className="inline-flex items-center px-2 py-1 rounded-lg border border-black/10 dark:border-white/10 text-[11px] font-bold text-text-secondary hover:text-navy dark:hover:text-white hover:bg-white dark:hover:bg-zinc-800 transition-colors"
-                          >
-                            List
-                          </Link>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
 
               <div className="mt-6 pt-4 border-t border-black/5 dark:border-white/5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Link
-                    href={section.newHref}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-accent text-white text-xs font-bold hover:bg-accent-hover transition-colors"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    Add
-                  </Link>
+                  {section.addOptions ? (
+                    <AdminNepaliAddMenu title={section.title} options={section.addOptions} />
+                  ) : (
+                    <Link
+                      href={section.newHref}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-accent text-white text-xs font-bold hover:bg-accent-hover transition-colors"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Add
+                    </Link>
+                  )}
                   <Link
                     href={section.manageHref}
                     className="inline-flex items-center px-3.5 py-2 rounded-xl border border-black/10 dark:border-white/10 text-xs font-bold text-navy dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors"

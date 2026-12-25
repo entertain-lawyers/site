@@ -28,6 +28,7 @@ import {
   ChevronDown,
   Search,
   ExternalLink,
+  Plus,
 } from 'lucide-react';
 import { signOut } from 'next-auth/react';
 import { AnimatePresence, Backdrop, m } from '@/components/motion/primitives';
@@ -88,6 +89,20 @@ const NAV_GROUPS: SectionConfig[] = [
     icon: Globe,
     accentTone: 'nepali',
     names: ['Nepali Portal (नेपाली)', 'Nepali Posts', 'ऐन तथा कानून (PDF)'],
+    nestedSubmenu: {
+      id: 'nepali-direct-add',
+      label: 'सिधै थप्नुहोस् (Add)',
+      icon: Plus,
+      names: [
+        'देवानी फैसला (थप्नुहोस्)',
+        'फौजदारी फैसला (थप्नुहोस्)',
+        'रिट फैसला (थप्नुहोस्)',
+        'देवानी नजिर (थप्नुहोस्)',
+        'फौजदारी नजिर (थप्नुहोस्)',
+        'रिट नजिर (थप्नुहोस्)',
+        'ऐन तथा कानून PDF (थप्नुहोस्)',
+      ],
+    },
   },
   {
     id: 'site-control',
@@ -107,17 +122,31 @@ function isNavItemActive(
   href: string,
   pathname: string,
   currentType: string | null,
-  currentLang: string | null
+  currentLang: string | null,
+  currentSub: string | null = null
 ): boolean {
   const [targetPath, targetQuery] = href.split('?');
   const targetParams = new URLSearchParams(targetQuery || '');
   const targetType = targetParams.get('type');
+  const targetSub = targetParams.get('sub');
 
   if (href === '/admin' || href === '/admin/nepali') {
     return pathname === href;
   }
+  if (targetSub) {
+    return pathname === targetPath && currentType === targetType && currentSub === targetSub;
+  }
   if (targetType) {
     return pathname === targetPath && currentType === targetType;
+  }
+  if (targetPath === '/admin/nepali/acts/new') {
+    return pathname === targetPath;
+  }
+  if (targetPath === '/admin/nepali/acts' && pathname === '/admin/nepali/acts/new') {
+    return false;
+  }
+  if (targetPath === '/admin/nepali/posts' && pathname === '/admin/nepali/posts/new' && currentSub) {
+    return false;
   }
   if (pathname === targetPath && (currentType || currentLang === 'ne')) {
     return false;
@@ -151,6 +180,7 @@ export default function AdminSidebar({
   const searchParams = useSearchParams();
   const currentType = searchParams?.get('type') ?? null;
   const currentLang = searchParams?.get('lang') ?? null;
+  const currentSub = searchParams?.get('sub') ?? null;
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -163,6 +193,13 @@ export default function AdminSidebar({
     { name: 'Nepali Portal (नेपाली)', href: '/admin/nepali', icon: Globe, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Nepali Posts', href: '/admin/nepali/posts', icon: FileText, roles: ['ADMIN', 'EDITOR'] },
     { name: 'ऐन तथा कानून (PDF)', href: '/admin/nepali/acts', icon: Scroll, roles: ['ADMIN', 'EDITOR'] },
+    { name: 'देवानी फैसला (थप्नुहोस्)', href: '/admin/nepali/posts/new?type=NEPALI_MUKHYA_SAMACHAR&sub=dewani-faisla', icon: Plus, roles: ['ADMIN', 'EDITOR'] },
+    { name: 'फौजदारी फैसला (थप्नुहोस्)', href: '/admin/nepali/posts/new?type=NEPALI_MUKHYA_SAMACHAR&sub=faujdari-faisla', icon: Plus, roles: ['ADMIN', 'EDITOR'] },
+    { name: 'रिट फैसला (थप्नुहोस्)', href: '/admin/nepali/posts/new?type=NEPALI_MUKHYA_SAMACHAR&sub=writ-faisla', icon: Plus, roles: ['ADMIN', 'EDITOR'] },
+    { name: 'देवानी नजिर (थप्नुहोस्)', href: '/admin/nepali/posts/new?type=NEPALI_NAJIRHARU&sub=dewani', icon: Plus, roles: ['ADMIN', 'EDITOR'] },
+    { name: 'फौजदारी नजिर (थप्नुहोस्)', href: '/admin/nepali/posts/new?type=NEPALI_NAJIRHARU&sub=faujdari', icon: Plus, roles: ['ADMIN', 'EDITOR'] },
+    { name: 'रिट नजिर (थप्नुहोस्)', href: '/admin/nepali/posts/new?type=NEPALI_NAJIRHARU&sub=writ', icon: Plus, roles: ['ADMIN', 'EDITOR'] },
+    { name: 'ऐन तथा कानून PDF (थप्नुहोस्)', href: '/admin/nepali/acts/new', icon: Plus, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Posts', href: '/admin/posts', icon: FileText, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Acts & Laws', href: '/admin/acts', icon: Scroll, roles: ['ADMIN', 'EDITOR'] },
     { name: 'Visual Pages', href: '/admin/pages', icon: LayoutTemplate, roles: ['ADMIN', 'EDITOR'] },
@@ -190,7 +227,7 @@ export default function AdminSidebar({
   const filteredNavItems = navItems.filter((item) => item.roles.includes(userRole));
   const itemByName = new Map(filteredNavItems.map((item) => [item.name, item]));
   const activeNavItem = filteredNavItems.find((item) =>
-    isNavItemActive(item.href, pathname, currentType, currentLang)
+    isNavItemActive(item.href, pathname, currentType, currentLang, currentSub)
   );
 
   const computeInitialOpen = () => {
@@ -199,13 +236,13 @@ export default function AdminSidebar({
       const groupItemNames = [...group.names, ...(group.nestedSubmenu?.names ?? [])];
       const hasActive = groupItemNames.some((name) => {
         const item = itemByName.get(name);
-        return item ? isNavItemActive(item.href, pathname, currentType, currentLang) : false;
+        return item ? isNavItemActive(item.href, pathname, currentType, currentLang, currentSub) : false;
       });
       if (hasActive) initial[group.id] = true;
       if (group.nestedSubmenu) {
         const nestedActive = group.nestedSubmenu.names.some((name) => {
           const item = itemByName.get(name);
-          return item ? isNavItemActive(item.href, pathname, currentType, currentLang) : false;
+          return item ? isNavItemActive(item.href, pathname, currentType, currentLang, currentSub) : false;
         });
         if (nestedActive) initial[group.nestedSubmenu.id] = true;
       }
@@ -214,7 +251,7 @@ export default function AdminSidebar({
   };
 
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>(computeInitialOpen);
-  const routeKey = `${pathname}?${currentType ?? ''}&${currentLang ?? ''}`;
+  const routeKey = `${pathname}?${currentType ?? ''}&${currentLang ?? ''}&${currentSub ?? ''}`;
   const [lastRouteKey, setLastRouteKey] = useState(routeKey);
 
   // Close mobile drawer, clear transient search, and auto-expand the active section
@@ -259,7 +296,7 @@ export default function AdminSidebar({
   const matchesFilter = (name: string) => !isSearching || name.toLowerCase().includes(normalizedQuery);
 
   const renderNavItem = (item: NavItem, isSubItem = false) => {
-    const isActive = isNavItemActive(item.href, pathname, currentType, currentLang);
+    const isActive = isNavItemActive(item.href, pathname, currentType, currentLang, currentSub);
     return (
       <Link
         key={item.name}
@@ -505,7 +542,7 @@ export default function AdminSidebar({
               const isOpen = isSearching ? true : Boolean(openMenus[group.id]);
               const allGroupItems = [...allDirectItems, ...allNestedItems];
               const hasActiveChild = allGroupItems.some((item) =>
-                isNavItemActive(item.href, pathname, currentType, currentLang)
+                isNavItemActive(item.href, pathname, currentType, currentLang, currentSub)
               );
               const totalBadge = allGroupItems.reduce((sum, item) => sum + (item.badge ?? 0), 0);
               const GroupIcon = group.icon;
@@ -517,7 +554,7 @@ export default function AdminSidebar({
                   ? Boolean(openMenus[nested.id])
                   : false;
               const hasActiveNested = allNestedItems.some((item) =>
-                isNavItemActive(item.href, pathname, currentType, currentLang)
+                isNavItemActive(item.href, pathname, currentType, currentLang, currentSub)
               );
               const NestedIcon = nested?.icon;
 

@@ -21,48 +21,16 @@ import { getWordPressCategories, getWordPressPosts } from '@/lib/wordpress';
 import { batchResolvePostAuthorsForDisplay } from '@/lib/post-author';
 import AuthorBioTrigger from '@/components/author/AuthorBioTrigger';
 import {
-  getSubCategoriesForRouteSlug,
   resolvePostSubCategory,
   type WpCategoryLike,
 } from '@/lib/nepali-subcategories';
-import { NEPALI_ACT_CATEGORIES } from '@/modules/acts/act.constants';
 
 const NEPALI_CARDS = [
   { title: 'सामान्य समाचार', href: '/nepali/samanya-samachar', icon: Newspaper, subtitle: 'दैनिक र सामान्य समाचारहरू' },
   { title: 'अदालत समाचार', href: '/nepali/adalat-samachar', icon: Gavel, subtitle: 'विभिन्न अदालतका महत्वपूर्ण निर्णय तथा समाचार' },
-  {
-    title: 'मुख्य फैसला',
-    href: '/nepali/mukhya-faisla',
-    icon: Zap,
-    subtitle: 'आजका प्रमुख र विशेष समाचारहरू',
-    subOptions: getSubCategoriesForRouteSlug('mukhya-faisla').map((sub) => ({
-      label: sub.label,
-      href: `/nepali/mukhya-faisla?sub=${sub.key}`,
-    })),
-  },
-  {
-    title: 'नजिरहरु',
-    href: '/nepali/najirharu',
-    icon: Scale,
-    subtitle: 'सर्वोच्च अदालतका स्थापित नजिरहरू',
-    subOptions: getSubCategoriesForRouteSlug('najirharu').map((sub) => ({
-      label: sub.label,
-      href: `/nepali/najirharu?sub=${sub.key}`,
-    })),
-  },
-  {
-    title: 'ऐन तथा कानून',
-    href: '/nepali/ain-kanun',
-    icon: BookText,
-    subtitle: 'नेपालका प्रचलित ऐन र कानूनहरू',
-    subOptions: [
-      { label: 'सबै', href: '/nepali/ain-kanun' },
-      ...NEPALI_ACT_CATEGORIES.map((cat) => ({
-        label: cat.shortLabel,
-        href: `/nepali/ain-kanun?category=${cat.value}`,
-      })),
-    ],
-  },
+  { title: 'मुख्य फैसला', href: '/nepali/mukhya-faisla', icon: Zap, subtitle: 'आजका प्रमुख र विशेष समाचारहरू' },
+  { title: 'नजिरहरु', href: '/nepali/najirharu', icon: Scale, subtitle: 'सर्वोच्च अदालतका स्थापित नजिरहरू' },
+  { title: 'ऐन तथा कानून', href: '/nepali/ain-kanun', icon: BookText, subtitle: 'नेपालका प्रचलित ऐन र कानूनहरू' },
   { title: 'ब्लग, बिचार, अन्य', href: '/nepali/blog-bichar', icon: MessageSquare, subtitle: 'विभिन्न लेखकका लेख, विचार, र अन्य' },
 ];
 

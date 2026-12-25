@@ -10,13 +10,26 @@ import { maybeRedirectFromRules } from '@/lib/redirects';
 import { prisma } from '@/lib/prisma';
 import { isMissingTableError } from '@/lib/prisma-errors';
 import ActsAndLawsClient, { type ActItem } from '@/components/acts/ActsAndLawsClient';
+import { NepaliSubCategoryCard } from '@/components/nepali/NepaliSubCategoryCard';
+import { Reveal } from '@/components/motion/primitives';
+import { Scale, Gavel, ScrollText } from 'lucide-react';
 import {
   findWpCategoryForSubKey,
   getSubCategoriesForRouteSlug,
   getSubCategoryWpIdsForType,
   resolvePostSubCategory,
+  type NepaliSubCategoryKey,
   type WpCategoryLike,
 } from '@/lib/nepali-subcategories';
+
+const SUBCATEGORY_ICONS: Record<NepaliSubCategoryKey, typeof Scale> = {
+  'dewani-faisla': Scale,
+  'faujdari-faisla': Gavel,
+  'writ-faisla': ScrollText,
+  dewani: Scale,
+  faujdari: Gavel,
+  writ: ScrollText,
+};
 
 export const revalidate = 3600;
 
@@ -110,7 +123,7 @@ export default async function NepaliCategoryPage({
   const activeSub = subOptions.find((item) => item.key === sp.sub) ?? null;
 
   const wpCategoriesRes = subOptions.length > 0
-    ? await getWordPressCategories({ lang: 'ne', perPage: 100, fields: 'id,name,slug,parent' })
+    ? await getWordPressCategories({ lang: 'ne', perPage: 100, fields: 'id,name,slug,parent,count' })
     : { data: [] };
   const wpCategories = wpCategoriesRes.data;
 
@@ -192,20 +205,16 @@ export default async function NepaliCategoryPage({
             {activeSub ? activeSub.description : categoryInfo.description}
           </p>
 
-          {subOptions.length > 0 && (
+          {subOptions.length > 0 && activeSub && (
             <nav aria-label={`${categoryInfo.title} उप-वर्गहरू`} className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
               <Link
                 href={`/nepali/${category}`}
-                className={`px-4 py-2 rounded-full text-sm font-bold transition-colors font-nepali border ${
-                  !activeSub
-                    ? 'bg-accent text-white border-accent shadow-sm'
-                    : 'bg-slate-100 dark:bg-zinc-800 text-navy dark:text-slate-200 border-black/5 dark:border-white/10 hover:border-accent hover:text-accent'
-                }`}
+                className="px-4 py-2 rounded-full text-sm font-bold transition-colors font-nepali border bg-slate-100 dark:bg-zinc-800 text-navy dark:text-slate-200 border-black/5 dark:border-white/10 hover:border-accent hover:text-accent"
               >
                 सबै ({categoryInfo.title})
               </Link>
               {subOptions.map((opt) => {
-                const isActive = activeSub?.key === opt.key;
+                const isActive = activeSub.key === opt.key;
                 return (
                   <Link
                     key={opt.key}
@@ -225,14 +234,44 @@ export default async function NepaliCategoryPage({
         </div>
       </section>
 
-      {/* Posts Grid */}
+      {/* Sub-category Cards & Posts Grid */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12">
-        <Link href="/nepali" className="inline-flex items-center text-accent dark:text-accent font-bold mb-8 hover:underline font-nepali">
-          <svg className="w-4 h-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
-          मुख्य पृष्ठमा फर्कनुहोस्
-        </Link>
+        <div className="flex flex-wrap items-center gap-6 mb-8">
+          <Link href="/nepali" className="inline-flex items-center text-accent dark:text-accent font-bold hover:underline font-nepali">
+            <svg className="w-4 h-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            मुख्य पृष्ठमा फर्कनुहोस्
+          </Link>
+          {activeSub && (
+            <Link href={`/nepali/${category}`} className="inline-flex items-center text-text-secondary hover:text-accent font-bold hover:underline font-nepali">
+              <svg className="w-4 h-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+              </svg>
+              सबै {categoryInfo.title}
+            </Link>
+          )}
+        </div>
+
+        {subOptions.length > 0 && !activeSub && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+            {subOptions.map((opt, idx) => {
+              const matchedWp = findWpCategoryForSubKey(opt.key, wpCategories);
+              return (
+                <Reveal key={opt.key} index={idx} perRow={3} lift className="h-full">
+                  <NepaliSubCategoryCard
+                    title={opt.label}
+                    description={opt.description}
+                    href={`/nepali/${category}?sub=${opt.key}`}
+                    icon={SUBCATEGORY_ICONS[opt.key]}
+                    parentTitle={categoryInfo.title}
+                    count={matchedWp ? matchedWp.count : null}
+                  />
+                </Reveal>
+              );
+            })}
+          </div>
+        )}
 
         {posts.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
