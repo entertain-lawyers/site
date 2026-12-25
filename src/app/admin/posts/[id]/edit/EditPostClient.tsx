@@ -12,13 +12,19 @@ const RichTextEditor = dynamic(() => import('@/components/editor/RichTextEditor'
 });
 import WordPressCredentialsNotice from '@/components/admin/WordPressCredentialsNotice';
 import FeaturedImagePanel from '@/components/admin/FeaturedImagePanel';
-import PostPdfPanel, { appendPdfLinkToHtml } from '@/components/admin/PostPdfPanel';
+import { PostPublishingModeBar, PostPdfUploadCard } from '@/components/admin/PostPublishingModeBar';
 import AuthorSelect from '@/components/admin/AuthorSelect';
 import type { AuthorOption } from '@/lib/content-authors';
 import type { FeaturedImageSelection } from '@/lib/wordpress-media';
 import { writePostPreviewDraft, type PostType } from '@/lib/post-preview';
 import { articleHtmlToEditorHtml, editorHtmlToArticleHtml } from '@/lib/editor-html';
 import { htmlToText } from '@/lib/html';
+import {
+  composePostContentWithPdf,
+  detectInitialPostPublishState,
+  type PostPublishMode,
+} from '@/lib/post-pdf';
+import { isSafeAssetUrl } from '@/lib/url-validation';
 import { AnimatePresence, Appear, MotionButton } from '@/components/motion/primitives';
 
 const POST_TYPE_LABELS: Record<string, string> = {
@@ -29,7 +35,7 @@ const POST_TYPE_LABELS: Record<string, string> = {
   PERSONALITY: 'PERSONALITY',
   NEPALI_SAMANYA_SAMACHAR: 'सामान्य समाचार',
   NEPALI_ADALAT_SAMACHAR: 'अदालत समाचार',
-  NEPALI_MUKHYA_SAMACHAR: 'मुख्य समाचार',
+  NEPALI_MUKHYA_SAMACHAR: 'मुख्य फैसला',
   NEPALI_NAJIRHARU: 'नजिरहरु',
   NEPALI_AIN_KANUN: 'ऐन तथा कानून',
   NEPALI_BLOG_BICHAR: 'ब्लग, बिचार, अन्य',
@@ -63,12 +69,12 @@ const TYPE_OPTIONS: Record<'en' | 'ne', Array<[PostType, string]>> = {
     ['PERSONALITY', 'Legal Personality'],
   ],
   ne: [
-    ['NEPALI_SAMANYA_SAMACHAR', 'Nepali: सामान्य समाचार'],
-    ['NEPALI_ADALAT_SAMACHAR', 'Nepali: अदालत समाचार'],
-    ['NEPALI_MUKHYA_SAMACHAR', 'Nepali: मुख्य समाचार'],
-    ['NEPALI_NAJIRHARU', 'Nepali: नजिरहरु'],
-    ['NEPALI_AIN_KANUN', 'Nepali: ऐन तथा कानून'],
-    ['NEPALI_BLOG_BICHAR', 'Nepali: ब्लग, बिचार, अन्य'],
+    ['NEPALI_SAMANYA_SAMACHAR', 'सामान्य समाचार (General News)'],
+    ['NEPALI_ADALAT_SAMACHAR', 'अदालत समाचार (Court News)'],
+    ['NEPALI_MUKHYA_SAMACHAR', 'मुख्य फैसला (Major Decisions — Written / PDF)'],
+    ['NEPALI_NAJIRHARU', 'नजिरहरु (Precedents — Written / PDF)'],
+    ['NEPALI_AIN_KANUN', 'ऐन तथा कानून (Legacy WP Post)'],
+    ['NEPALI_BLOG_BICHAR', 'ब्लग, बिचार, अन्य (Blog & Opinion)'],
   ],
 };
 
@@ -78,17 +84,26 @@ export default function EditPostClient({
   authorMappingAvailable = true,
   canSave = true,
   uploadBlockedReason = null,
+  nepaliOnly = false,
+  backHref,
 }: {
   post: EditablePost;
   authors?: AuthorOption[];
   authorMappingAvailable?: boolean;
   canSave?: boolean;
   uploadBlockedReason?: string | null;
+  nepaliOnly?: boolean;
+  backHref?: string;
 }) {
   const router = useRouter();
+  const resolvedBackHref =
+    backHref ?? (nepaliOnly ? '/admin/nepali/posts' : post.lang === 'ne' ? '/admin/posts?lang=ne' : '/admin/posts');
   const [title, setTitle] = useState(post.title);
+  const [initialPdfState] = useState(() => detectInitialPostPublishState(post.content));
   // Quill needs blank lines between paragraphs; preview and save convert back.
-  const [content, setContent] = useState(() => articleHtmlToEditorHtml(post.content));
+  const [content, setContent] = useState(() => articleHtmlToEditorHtml(initialPdfState.writtenHtml));
+  const [publishMode, setPublishMode] = useState<PostPublishMode>(initialPdfState.mode);
+  const [pdfUrl, setPdfUrl] = useState(initialPdfState.pdfUrl);
   const [type, setType] = useState<PostType>(post.type as PostType);
   const [isPublished, setIsPublished] = useState(post.status === 'PUBLISHED');
   const [featuredImage, setFeaturedImage] = useState<FeaturedImageSelection | null>(post.featuredImage);
@@ -96,6 +111,9 @@ export default function EditPostClient({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [publishedPost, setPublishedPost] = useState<{ id: string; url?: string; isPublished: boolean } | null>(null);
+
+  const showModeSelector = post.lang === 'ne' || Boolean(initialPdfState.pdfUrl);
+  const effectiveMode: PostPublishMode = showModeSelector ? publishMode : 'WRITE';
 
   // Authors/editors from User Management and Roles (Admin & Editor)
   const authorOptions = authors;
@@ -109,13 +127,19 @@ export default function EditPostClient({
 
   const handlePreview = () => {
     const selectedAuthorObj = authors.find((a) => a.id === selectedAuthorId) || null;
+    const previewHtml = composePostContentWithPdf(
+      editorHtmlToArticleHtml(content),
+      pdfUrl,
+      effectiveMode,
+      post.lang
+    );
     writePostPreviewDraft({
       contentType: 'POST',
       title: title || 'Untitled Draft',
-      content: editorHtmlToArticleHtml(content),
+      content: previewHtml,
       type: POST_TYPE_LABELS[type] || type,
       featuredImage: featuredImage?.url ?? null,
-      editorUrl: `/admin/posts/${post.id}/edit?lang=${post.lang}`,
+      editorUrl: nepaliOnly ? `/admin/nepali/posts/${post.id}/edit` : `/admin/posts/${post.id}/edit?lang=${post.lang}`,
       author: selectedAuthorObj ? {
         id: selectedAuthorObj.id,
         name: selectedAuthorObj.name,
@@ -131,11 +155,25 @@ export default function EditPostClient({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Quill's semantic HTML renders an empty editor as <p></p> (and it used
-    // to be <p><br></p>), so tag-strip instead of string-comparing. An
-    // image-only post still counts as content.
-    if (!htmlToText(content) && !/<img\b/i.test(content)) {
-      setError('Content cannot be empty');
+    const trimmedPdf = pdfUrl.trim();
+    const hasWritten = Boolean(
+      htmlToText(content) || /<img\b/i.test(content) || /<a\b[^>]*href=/i.test(content)
+    );
+
+    if ((effectiveMode === 'PDF' || effectiveMode === 'BOTH') && !trimmedPdf) {
+      setError('Please upload a PDF document or enter an external PDF URL.');
+      return;
+    }
+    if ((effectiveMode === 'PDF' || effectiveMode === 'BOTH') && trimmedPdf && !isSafeAssetUrl(trimmedPdf)) {
+      setError('Please provide a valid http(s) or uploaded PDF URL.');
+      return;
+    }
+    if ((effectiveMode === 'WRITE' || effectiveMode === 'BOTH') && !hasWritten) {
+      setError(
+        effectiveMode === 'BOTH'
+          ? 'Please write article content or switch to "Upload PDF Document" mode.'
+          : 'Content cannot be empty.'
+      );
       return;
     }
 
@@ -143,10 +181,16 @@ export default function EditPostClient({
     setError('');
 
     try {
+      const finalHtml = composePostContentWithPdf(
+        editorHtmlToArticleHtml(content),
+        trimmedPdf,
+        effectiveMode,
+        post.lang
+      );
       const res = await updatePostAction({
         id: Number(post.id),
         title,
-        content: editorHtmlToArticleHtml(content),
+        content: finalHtml,
         // Omit an unchanged type (which can be UNKNOWN for categories the
         // type list does not map) so the schema accepts it.
         type: type === post.type ? undefined : type,
@@ -181,16 +225,20 @@ export default function EditPostClient({
     }
   };
 
+  const supportsPdfAndWritten = type === 'NEPALI_MUKHYA_SAMACHAR' || type === 'NEPALI_NAJIRHARU';
+
   return (
     <div className="admin-editor-page py-10 px-4 sm:px-6 lg:px-8 max-w-[1360px] mx-auto w-full flex-1 flex flex-col min-h-[calc(100vh-2.5rem)]">
       <div className="mb-10 shrink-0">
-        <Link href="/admin/posts" className="inline-flex items-center text-sm font-bold text-text-secondary hover:text-accent mb-6 transition-colors group">
+        <Link href={resolvedBackHref} className="inline-flex items-center text-sm font-bold text-text-secondary hover:text-accent mb-6 transition-colors group">
           <svg className="w-4 h-4 mr-2 transform group-hover:-translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
-          Back to Posts
+          {nepaliOnly ? 'Back to Nepali Posts (नेपाली लेख)' : 'Back to Posts'}
         </Link>
-        <h1 className="text-3xl font-extrabold text-navy dark:text-white tracking-tight">Edit Post</h1>
+        <h1 className="text-3xl font-extrabold text-navy dark:text-white tracking-tight">
+          {nepaliOnly ? 'नेपाली सामग्री सम्पादन (Edit Nepali Post)' : 'Edit Post'}
+        </h1>
       </div>
 
       {!canSave && <WordPressCredentialsNotice />}
@@ -225,10 +273,10 @@ export default function EditPostClient({
                 </a>
               )}
               <Link
-                href="/admin/posts"
+                href={resolvedBackHref}
                 className="inline-flex items-center px-4 py-2 rounded-xl text-sm font-bold border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 text-navy dark:text-white hover:border-accent transition-colors"
               >
-                Back to Posts
+                {nepaliOnly ? 'Back to Nepali Posts' : 'Back to Posts'}
               </Link>
             </div>
           </div>
@@ -242,6 +290,12 @@ export default function EditPostClient({
         </Appear>
       )}
       </AnimatePresence>
+
+      {showModeSelector && (
+        <div className="w-full max-w-[1248px] mx-auto">
+          <PostPublishingModeBar mode={publishMode} onChange={setPublishMode} lang={post.lang} />
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="flex-1 flex flex-col gap-10 lg:min-h-0 lg:grid lg:grid-cols-[minmax(0,860px)_340px] lg:justify-center lg:gap-12 lg:items-stretch lg:grid-rows-[minmax(0,1fr)]">
 
@@ -260,10 +314,16 @@ export default function EditPostClient({
             />
           </div>
 
-          <div className="space-y-2">
-            <label className="block text-sm font-bold text-navy dark:text-white mb-2">Content</label>
-            <RichTextEditor value={content} onChange={setContent} scrollMode="document" />
-          </div>
+          {showModeSelector && (effectiveMode === 'PDF' || effectiveMode === 'BOTH') && (
+            <PostPdfUploadCard value={pdfUrl} onChange={setPdfUrl} lang={post.lang} />
+          )}
+
+          {(effectiveMode === 'WRITE' || effectiveMode === 'BOTH') && (
+            <div className="space-y-2">
+              <label className="block text-sm font-bold text-navy dark:text-white mb-2">Content</label>
+              <RichTextEditor value={content} onChange={setContent} scrollMode="document" />
+            </div>
+          )}
         </div>
 
         {/* Right Column: Settings */}
@@ -340,7 +400,7 @@ export default function EditPostClient({
             </p>
           </div>
 
-          <div className="bg-slate-50 dark:bg-zinc-950 p-6 rounded-2xl border border-black/5 dark:border-white/5 space-y-6">
+          <div className="bg-slate-50 dark:bg-zinc-950 p-6 rounded-2xl border border-black/5 dark:border-white/5 space-y-4">
             <h3 className="font-bold text-navy dark:text-white border-b border-black/5 dark:border-white/10 pb-3">Format</h3>
             <div>
               <label htmlFor="type" className="block text-sm font-bold text-navy dark:text-white mb-2">Post Type</label>
@@ -354,11 +414,29 @@ export default function EditPostClient({
                 {!TYPE_OPTIONS[post.lang].some(([value]) => value === type) && (
                   <option value={type}>Keep current category</option>
                 )}
-                {TYPE_OPTIONS[post.lang].map(([value, label]) => (
+                {(nepaliOnly
+                  ? TYPE_OPTIONS.ne.filter(([val]) => val !== 'NEPALI_AIN_KANUN' || val === type)
+                  : TYPE_OPTIONS[post.lang]
+                ).map(([value, label]) => (
                   <option key={value} value={value}>{label}</option>
                 ))}
               </select>
             </div>
+
+            {supportsPdfAndWritten && (
+              <div className="rounded-xl border border-accent/20 bg-accent/5 p-3 text-xs text-navy dark:text-zinc-200 leading-relaxed">
+                <strong>मुख्य फैसला / नजिरहरु:</strong> माथिको Publishing Mode बाट <strong>PDF अपलोड मात्र</strong>, <strong>लेख (Written) मात्र</strong>, वा <strong>दुवै (PDF + Write)</strong> छान्नुहोस्।
+              </div>
+            )}
+
+            {post.lang === 'ne' && (
+              <p className="text-xs text-text-muted">
+                ऐन तथा कानून (PDF Only)?{' '}
+                <Link href="/admin/nepali/acts/new" className="font-bold text-accent hover:underline">
+                  नेपाली ऐन तथा कानूनमा PDF अपलोड गर्नुहोस् &rarr;
+                </Link>
+              </p>
+            )}
           </div>
 
           <FeaturedImagePanel
@@ -366,11 +444,6 @@ export default function EditPostClient({
             value={featuredImage}
             onChange={setFeaturedImage}
             uploadBlockedReason={uploadBlockedReason}
-          />
-
-          <PostPdfPanel
-            lang={post.lang}
-            onInsertPdf={(url) => setContent((prev) => appendPdfLinkToHtml(prev, url, post.lang))}
           />
 
         </div>

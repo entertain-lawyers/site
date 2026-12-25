@@ -7,6 +7,9 @@ import { PostType } from '@prisma/client';
 import { batchResolvePostAuthorsForDisplay } from '@/lib/post-author';
 import AuthorBioTrigger from '@/components/author/AuthorBioTrigger';
 import { maybeRedirectFromRules } from '@/lib/redirects';
+import { prisma } from '@/lib/prisma';
+import { isMissingTableError } from '@/lib/prisma-errors';
+import ActsAndLawsClient, { type ActItem } from '@/components/acts/ActsAndLawsClient';
 
 export const revalidate = 3600;
 
@@ -44,11 +47,42 @@ export default async function NepaliCategoryPage({ params }: { params: Promise<{
     notFound();
   }
 
+  if (category === 'ain-kanun') {
+    let acts: ActItem[] = [];
+    try {
+      acts = await prisma.actLaw.findMany({
+        where: {
+          status: 'PUBLISHED',
+          category: { startsWith: 'NE_' },
+        },
+        orderBy: { title: 'asc' },
+        select: {
+          id: true,
+          title: true,
+          titleEn: true,
+          slug: true,
+          category: true,
+          description: true,
+          documentUrl: true,
+          fileSize: true,
+          publishDate: true,
+          status: true,
+        },
+      });
+    } catch (error) {
+      if (!isMissingTableError(error)) {
+        console.error('[nepali/ain-kanun] Database error:', error);
+      }
+    }
+
+    return <ActsAndLawsClient initialActs={acts} lang="ne" />;
+  }
+
   const categoryMapToWp: Record<PostType, number[]> = {
-    NEPALI_SAMANYA_SAMACHAR: [58],
-    NEPALI_ADALAT_SAMACHAR: [56],
-    NEPALI_MUKHYA_SAMACHAR: [58],
-    NEPALI_NAJIRHARU: [57],
+    NEPALI_SAMANYA_SAMACHAR: [58, 65, 66],
+    NEPALI_ADALAT_SAMACHAR: [56, 68, 55, 69],
+    NEPALI_MUKHYA_SAMACHAR: [58, 63],
+    NEPALI_NAJIRHARU: [57, 79],
     NEPALI_AIN_KANUN: [64],
     NEPALI_BLOG_BICHAR: [61, 60],
     NEWS: [], BLOG: [], FACT: [], OPINION: []

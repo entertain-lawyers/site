@@ -24,10 +24,9 @@ export default function PdfUpload({
   const [customUrl, setCustomUrl] = useState(value || '');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const [isDragging, setIsDragging] = useState(false);
 
+  const uploadPdfFile = async (file: File) => {
     setError('');
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
       setError('Only PDF files are supported.');
@@ -83,6 +82,12 @@ export default function PdfUpload({
     }
   };
 
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadPdfFile(file);
+  };
+
   const handleClear = () => {
     onChange('');
     setCustomUrl('');
@@ -132,9 +137,28 @@ export default function PdfUpload({
 
           <div
             onClick={() => !uploading && fileInputRef.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!uploading) setIsDragging(true);
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              setIsDragging(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragging(false);
+              if (uploading) return;
+              const droppedFile = e.dataTransfer.files?.[0];
+              if (droppedFile) {
+                void uploadPdfFile(droppedFile);
+              }
+            }}
             className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-colors ${
               uploading
                 ? 'bg-slate-50 border-accent/40 dark:bg-zinc-900/40 cursor-wait'
+                : isDragging
+                ? 'border-accent bg-accent/5 dark:bg-accent/10'
                 : value
                 ? 'border-emerald-500/40 bg-emerald-500/[0.03] dark:bg-emerald-950/20 hover:border-emerald-500'
                 : 'border-black/10 dark:border-white/10 hover:border-accent bg-slate-50 dark:bg-zinc-900/30'

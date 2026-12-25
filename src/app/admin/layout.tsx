@@ -16,7 +16,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // was demoted after signing in must lose admin access immediately.
   const dbUser = await prisma.user.findUnique({
     where: { id: userId },
-    select: { role: true },
+    select: { role: true, name: true, email: true },
   });
 
   if (!dbUser || (dbUser.role !== 'ADMIN' && dbUser.role !== 'EDITOR')) {
@@ -35,7 +35,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-zinc-950 relative selection:bg-accent/30">
       <Suspense fallback={<div className="admin-sidebar hidden lg:block w-64 h-full bg-white dark:bg-zinc-900 border-r border-black/5 dark:border-white/5" />}>
-        <AdminSidebar userRole={dbUser.role} pendingConsultations={pendingConsultations} />
+        <AdminSidebar
+          userRole={dbUser.role}
+          userName={dbUser.name ?? dbUser.email}
+          pendingConsultations={pendingConsultations}
+        />
       </Suspense>
 
       {/* Main Content Area */}

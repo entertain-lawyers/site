@@ -92,4 +92,31 @@ describe('admin-act.actions ISR revalidation', () => {
     expect(revalidatePath).toHaveBeenCalledWith('/acts-and-laws');
     expect(revalidatePath).toHaveBeenCalledWith('/admin/acts');
   });
+
+  it('revalidates Nepali ऐन तथा कानून routes when creating a Nepali act with PDF', async () => {
+    const res = await createActAction({
+      title: 'नेपालको संविधान, २०७२',
+      category: 'NE_CONSTITUTION',
+      documentUrl: '/api/media/editorial/acts/2026-12-25-samvidhan.pdf',
+      status: ContentStatus.PUBLISHED,
+    });
+    expect(res.success).toBe(true);
+    expect(revalidatePath).toHaveBeenCalledWith('/nepali/ain-kanun');
+    expect(revalidatePath).toHaveBeenCalledWith('/nepali');
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/nepali/acts');
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/nepali');
+  });
+
+  it('rejects Nepali ऐन तथा कानून creation without a PDF document', async () => {
+    const res = await createActAction({
+      title: 'नेपालको संविधान, २०७२',
+      category: 'NE_CONSTITUTION',
+      documentUrl: '',
+      status: ContentStatus.PUBLISHED,
+    });
+    expect(res.success).toBe(false);
+    if (!res.success) {
+      expect(res.error).toContain('PDF');
+    }
+  });
 });

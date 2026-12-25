@@ -59,7 +59,7 @@ function writeCachedSession(session: ClientSession | null): void {
   }
 }
 
-export function clearClientSessionCache(): void {
+export function clearClientSessionStorage(): void {
   if (typeof window !== 'undefined') {
     try {
       sessionStorage.removeItem(SESSION_CACHE_KEY);
@@ -67,6 +67,10 @@ export function clearClientSessionCache(): void {
       // ignore
     }
   }
+}
+
+export function clearClientSessionCache(): void {
+  clearClientSessionStorage();
   clearLoggedInHintCookie();
 }
 

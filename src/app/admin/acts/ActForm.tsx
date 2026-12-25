@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Save, Loader2, AlertCircle } from 'lucide-react';
 import { ContentStatus } from '@prisma/client';
-import { ACT_CATEGORIES, ActCategoryValue } from '@/modules/acts/act.constants';
+import { ACT_CATEGORIES, NEPALI_ACT_CATEGORIES, ActCategoryValue } from '@/modules/acts/act.constants';
 import { createActAction, updateActAction } from '@/modules/admin/admin-act.actions';
 import PdfUpload from '@/components/admin/PdfUpload';
 
@@ -23,19 +23,24 @@ interface ActFormProps {
     status: ContentStatus;
   };
   isEdit?: boolean;
+  lang?: 'en' | 'ne';
 }
 
-export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
+export default function ActForm({ initialData, isEdit = false, lang = 'en' }: ActFormProps) {
   const router = useRouter();
+  const isNepali = lang === 'ne';
+  const basePath = isNepali ? '/admin/nepali/acts' : '/admin/acts';
+  const categories = isNepali ? NEPALI_ACT_CATEGORIES : ACT_CATEGORIES;
 
   const [title, setTitle] = useState(() => {
-    // Legacy acts store "English (नेपाली)" in title — show English only.
     const raw = initialData?.title || '';
+    if (isNepali) return raw;
+    // Legacy English acts store "English (नेपाली)" in title — show English only.
     return initialData?.titleEn?.trim() || raw.replace(/\s*\([^()]*[\u0900-\u097F][^()]*\)\s*/gu, '').trim();
   });
   const [slug, setSlug] = useState(initialData?.slug || '');
   const [category, setCategory] = useState<ActCategoryValue>(
-    (initialData?.category as ActCategoryValue) || 'ACTS'
+    (initialData?.category as ActCategoryValue) || (isNepali ? 'NE_ACTS' : 'ACTS')
   );
   const [documentUrl, setDocumentUrl] = useState(initialData?.documentUrl || '');
   const [fileSize, setFileSize] = useState<number | undefined>(initialData?.fileSize || undefined);
@@ -51,6 +56,11 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isNepali && !documentUrl.trim()) {
+      setError('Nepali ऐन तथा कानून requires a PDF upload or PDF URL.');
+      return;
+    }
+
     setLoading(true);
     setError('');
 
@@ -59,7 +69,7 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
         const res = await updateActAction({
           id: initialData.id,
           title,
-          titleEn: title,
+          titleEn: isNepali ? null : title,
           slug: slug || undefined,
           category,
           documentUrl: documentUrl || undefined,
@@ -69,7 +79,7 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
         });
 
         if (res?.success) {
-          router.push('/admin/acts');
+          router.push(basePath);
           router.refresh();
         } else {
           setError(res?.error || 'Failed to update act');
@@ -78,7 +88,7 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
       } else {
         const res = await createActAction({
           title,
-          titleEn: title,
+          titleEn: isNepali ? null : title,
           slug: slug || undefined,
           category,
           documentUrl: documentUrl || undefined,
@@ -88,7 +98,7 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
         });
 
         if (res?.success) {
-          router.push('/admin/acts');
+          router.push(basePath);
           router.refresh();
         } else {
           setError(res?.error || 'Failed to create act');
@@ -105,20 +115,28 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
     <div className="py-8 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto">
       <div className="mb-6 flex items-center justify-between">
         <Link
-          href="/admin/acts"
+          href={basePath}
           className="inline-flex items-center gap-2 text-sm font-semibold text-text-secondary hover:text-navy dark:hover:text-white transition-colors"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Acts & Laws
+          {isNepali ? 'Back to ऐन तथा कानून (Nepali Acts)' : 'Back to Acts & Laws'}
         </Link>
       </div>
 
       <div className="mb-8">
         <h1 className="text-2xl sm:text-3xl font-extrabold text-navy dark:text-white tracking-tight">
-          {isEdit ? 'Edit Act / Law' : 'Add New Act or Law'}
+          {isNepali
+            ? isEdit
+              ? 'नेपाली ऐन / कानून सम्पादन (Edit Nepali Act PDF)'
+              : 'नयाँ नेपाली ऐन / कानून PDF थप्नुहोस् (Add Nepali Act PDF)'
+            : isEdit
+            ? 'Edit Act / Law'
+            : 'Add New Act or Law'}
         </h1>
         <p className="mt-1 text-sm text-text-secondary">
-          Upload and organize Acts, Laws, Rules, Ordinances, and historical legal documents.
+          {isNepali
+            ? 'Upload PDF documents for Nepal’s Constitution, Acts, Rules & Ordinances on /nepali/ain-kanun (PDF Only).'
+            : 'Upload and organize Acts, Laws, Rules, Ordinances, and historical legal documents.'}
         </p>
       </div>
 
@@ -134,7 +152,7 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
           {/* Title */}
           <div>
             <label htmlFor="act-title" className="block text-sm font-bold text-navy dark:text-white mb-2">
-              Title <span className="text-red-500">*</span>
+              {isNepali ? 'ऐन / कानूनको नाम (Title)' : 'Title'} <span className="text-red-500">*</span>
             </label>
             <input
               id="act-title"
@@ -142,7 +160,7 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Arbitration Act, 2055"
+              placeholder={isNepali ? 'उदाहरण: नेपालको संविधान, २०७२ वा मध्यस्थता ऐन, २०५५' : 'e.g. Arbitration Act, 2055'}
               className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-3 text-sm text-navy dark:text-white focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             />
           </div>
@@ -159,7 +177,7 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
                 onChange={(e) => setCategory(e.target.value as ActCategoryValue)}
                 className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-3 text-sm text-navy dark:text-white focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
               >
-                {ACT_CATEGORIES.map((cat) => (
+                {categories.map((cat) => (
                   <option key={cat.value} value={cat.value}>
                     {cat.label}
                   </option>
@@ -226,8 +244,12 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
                   setFileSize(size);
                 }
               }}
-              label="Official PDF Document"
-              helperText="Upload the official Nepali or English Gazette PDF file (up to 50MB) or link to an external document."
+              label={isNepali ? 'Official PDF Document * (Required)' : 'Official PDF Document'}
+              helperText={
+                isNepali
+                  ? 'Upload the Nepali Gazette / Law PDF file (up to 50MB) or enter a direct PDF URL.'
+                  : 'Upload the official Nepali or English Gazette PDF file (up to 50MB) or link to an external document.'
+              }
             />
           </div>
         </div>
@@ -235,7 +257,7 @@ export default function ActForm({ initialData, isEdit = false }: ActFormProps) {
         {/* Action Buttons */}
         <div className="flex items-center justify-end gap-3">
           <Link
-            href="/admin/acts"
+            href={basePath}
             className="rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 px-5 py-3 text-sm font-bold text-navy dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors"
           >
             Cancel

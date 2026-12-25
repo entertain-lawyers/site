@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import Link from 'next/link';
 import {
   Search,
   FileText,
@@ -13,8 +14,9 @@ import {
   BookOpen,
   Scale,
   Sparkles,
+  ArrowLeft,
 } from 'lucide-react';
-import { ACT_CATEGORIES } from '@/modules/acts/act.constants';
+import { ACT_CATEGORIES, NEPALI_ACT_CATEGORIES } from '@/modules/acts/act.constants';
 import { searchMatches } from '@/lib/translit-search';
 import { m } from '@/components/motion/primitives';
 import { springSnappy } from '@/lib/motion';
@@ -34,21 +36,31 @@ export interface ActItem {
 
 interface ActsAndLawsClientProps {
   initialActs: ActItem[];
+  lang?: 'en' | 'ne';
 }
 
 const ITEMS_PER_PAGE = 10; // 5 per column on desktop for a balanced 2-column layout
 
-export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProps) {
+export default function ActsAndLawsClient({ initialActs, lang = 'en' }: ActsAndLawsClientProps) {
+  const isNepali = lang === 'ne';
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [currentPage, setCurrentPage] = useState(1);
 
+  const categories = useMemo(
+    () =>
+      isNepali
+        ? NEPALI_ACT_CATEGORIES.map((c) => ({ value: c.value, label: c.shortLabel }))
+        : ACT_CATEGORIES.map((c) => ({ value: c.value, label: c.label })),
+    [isNepali]
+  );
+
   // Category mapping
   const categoryLabelMap = useMemo(() => {
     const map = new Map<string, string>();
-    ACT_CATEGORIES.forEach((c) => map.set(c.value, c.label));
+    categories.forEach((c) => map.set(c.value, c.label));
     return map;
-  }, []);
+  }, [categories]);
 
   // Filter and sort items alphabetically A-Z
   const filteredActs = useMemo(() => {
@@ -125,22 +137,70 @@ export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProp
     window.open(`/api/acts/${act.id}/pdf`, '_blank', 'noopener,noreferrer');
   };
 
+  const copy = isNepali
+    ? {
+        badge: 'नेपाली कानूनी अभिलेख',
+        title: 'ऐन तथा कानून',
+        subtitle: 'नेपालका प्रचलित संविधान, ऐन, नियम, अध्यादेश तथा कानूनी दस्तावेजहरू',
+        searchPlaceholder: 'ऐन, कानून वा नियमावली खोज्नुहोस्...',
+        allFilter: 'सबै श्रेणी',
+        allPill: 'सबै',
+        showingPrefix: 'जम्मा',
+        showingSuffix: 'ऐन तथा कानून',
+        orderLabel: 'वर्णानुक्रम (A–Z / क–ज्ञ)',
+        emptyTitle: 'कुनै पनि ऐन वा कानून भेटिएन',
+        emptySubtitle: 'तपाईंको खोजी अनुसार कुनै दस्तावेज फेला परेन। कृपया अर्को शब्द वा श्रेणी छान्नुहोस्।',
+        resetBtn: 'फिल्टर हटाउनुहोस्',
+        nextBtn: 'अर्को',
+        viewBtn: 'हेर्नुहोस्',
+        downloadBtn: 'डाउनलोड',
+      }
+    : {
+        badge: 'Nepal Legal Repository',
+        title: 'Acts and Laws',
+        subtitle: 'Get all the important Acts, Laws & Regulations in Alphabetical order',
+        searchPlaceholder: 'Search Acts, Laws, Regulations...',
+        allFilter: 'Short list: All',
+        allPill: 'All',
+        showingPrefix: 'Showing',
+        showingSuffix: 'Acts & Laws',
+        orderLabel: 'Alphabetical Order (A–Z)',
+        emptyTitle: 'No acts or laws found',
+        emptySubtitle: `No legal documents match your search “${searchQuery}”. Try another term or reset your category.`,
+        resetBtn: 'Reset Filters',
+        nextBtn: 'Next',
+        viewBtn: 'View',
+        downloadBtn: 'Download',
+      };
+
   return (
-    <div className="min-h-screen bg-background dark:bg-zinc-950 text-navy dark:text-white pb-20">
+    <div className={`min-h-screen bg-background dark:bg-zinc-950 text-navy dark:text-white pb-20 ${isNepali ? 'font-nepali' : ''}`}>
       {/* Top Hero Banner */}
       <div className="relative border-b border-border/50 bg-background dark:bg-zinc-900/60 backdrop-blur-md pt-12 pb-10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          {isNepali && (
+            <div className="mb-4 text-left">
+              <Link
+                href="/nepali"
+                className="inline-flex items-center gap-1.5 text-sm font-bold text-accent hover:underline"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                मुख्य पृष्ठमा फर्कनुहोस्
+              </Link>
+            </div>
+          )}
+
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-accent/10 border border-accent/20 text-accent dark:text-accent-light text-xs font-bold mb-4">
             <Scale className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Nepal Legal Repository</span>
+            <span>{copy.badge}</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-navy dark:text-white">
-            Acts and Laws
+            {copy.title}
           </h1>
 
           <p className="mt-3 text-base sm:text-lg text-text-secondary dark:text-zinc-400 max-w-2xl mx-auto font-medium">
-            Get all the important Acts, Laws & Regulations in Alphabetical order
+            {copy.subtitle}
           </p>
 
           {/* Controls Bar: Search & Short List */}
@@ -152,7 +212,7 @@ export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProp
                 type="text"
                 value={searchQuery}
                 onChange={handleSearchChange}
-                placeholder="Search Acts, Laws, Regulations..."
+                placeholder={copy.searchPlaceholder}
                 className="w-full pl-11 pr-4 py-3.5 rounded-2xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 text-sm font-medium text-navy dark:text-white shadow-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 transition-all placeholder:text-text-muted"
               />
               {searchQuery && (
@@ -176,8 +236,8 @@ export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProp
                   aria-label="Short list filter"
                   className="w-full appearance-none rounded-2xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 pl-4 pr-10 py-3.5 text-sm font-bold text-navy dark:text-white shadow-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 transition-all cursor-pointer"
                 >
-                  <option value="ALL">Short list: All</option>
-                  {ACT_CATEGORIES.map((cat) => (
+                  <option value="ALL">{copy.allFilter}</option>
+                  {categories.map((cat) => (
                     <option key={cat.value} value={cat.value}>
                       {cat.label}
                     </option>
@@ -202,15 +262,15 @@ export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProp
             >
               {selectedCategory === 'ALL' && (
                 <m.span
-                  layoutId="acts-category-pill"
+                  layoutId={isNepali ? 'ne-acts-category-pill' : 'acts-category-pill'}
                   aria-hidden="true"
                   className="absolute inset-0 -z-10 rounded-full bg-accent shadow-sm"
                   transition={springSnappy}
                 />
               )}
-              All
+              {copy.allPill}
             </button>
-            {ACT_CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <button
                 key={cat.value}
                 type="button"
@@ -223,7 +283,7 @@ export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProp
               >
                 {selectedCategory === cat.value && (
                   <m.span
-                    layoutId="acts-category-pill"
+                    layoutId={isNepali ? 'ne-acts-category-pill' : 'acts-category-pill'}
                     aria-hidden="true"
                     className="absolute inset-0 -z-10 rounded-full bg-accent shadow-sm"
                     transition={springSnappy}
@@ -241,11 +301,14 @@ export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProp
         {/* Results Counter & Order Signal */}
         <div className="flex items-center justify-between text-xs text-text-muted mb-6 px-1">
           <span className="font-semibold">
-            Showing <strong className="text-navy dark:text-white">{filteredActs.length}</strong> Acts & Laws
-            {selectedCategory !== 'ALL' && ` in ${categoryLabelMap.get(selectedCategory)}`}
+            {copy.showingPrefix} <strong className="text-navy dark:text-white">{filteredActs.length}</strong> {copy.showingSuffix}
+            {selectedCategory !== 'ALL' &&
+              (isNepali
+                ? ` (${categoryLabelMap.get(selectedCategory)})`
+                : ` in ${categoryLabelMap.get(selectedCategory)}`)}
           </span>
           <span className="inline-flex items-center gap-1 font-semibold text-accent">
-            <Sparkles className="h-3 w-3" aria-hidden="true" /> Alphabetical Order (A–Z)
+            <Sparkles className="h-3 w-3" aria-hidden="true" /> {copy.orderLabel}
           </span>
         </div>
 
@@ -258,6 +321,9 @@ export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProp
                 act={act}
                 index={startIndex + i + 1}
                 categoryLabel={categoryLabelMap.get(act.category) || act.category}
+                isNepali={isNepali}
+                viewLabel={copy.viewBtn}
+                downloadLabel={copy.downloadBtn}
                 onView={() => handleView(act)}
                 onDownload={() => handleDownload(act)}
               />
@@ -266,9 +332,9 @@ export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProp
         ) : (
           <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-black/5 dark:border-white/10 p-12 text-center max-w-lg mx-auto">
             <BookOpen className="h-10 w-10 text-text-muted mx-auto mb-3 opacity-40" aria-hidden="true" />
-            <h3 className="text-lg font-bold text-navy dark:text-white">No acts or laws found</h3>
+            <h3 className="text-lg font-bold text-navy dark:text-white">{copy.emptyTitle}</h3>
             <p className="mt-1 text-xs text-text-secondary">
-              No legal documents match your search &ldquo;{searchQuery}&rdquo;. Try another term or reset your category.
+              {copy.emptySubtitle}
             </p>
             <button
               type="button"
@@ -278,7 +344,7 @@ export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProp
               }}
               className="mt-4 px-4 py-2 rounded-xl bg-accent text-white text-xs font-bold hover:bg-accent-hover transition-colors"
             >
-              Reset Filters
+              {copy.resetBtn}
             </button>
           </div>
         )}
@@ -318,7 +384,7 @@ export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProp
               aria-label="Next page"
               className="inline-flex items-center gap-1 px-4 h-10 rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 text-sm font-bold text-navy dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 disabled:opacity-40 transition-colors shadow-sm"
             >
-              <span>Next</span>
+              <span>{copy.nextBtn}</span>
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
@@ -330,9 +396,9 @@ export default function ActsAndLawsClient({ initialActs }: ActsAndLawsClientProp
 
 // Single Act Card matching the sketch notation
 
-/** Show the English-only title: prefer titleEn, else strip a trailing
- *  Devanagari parenthetical ("Arbitration Act, 2055 (मध्यस्थता ऐन, २०५५)"). */
-function displayTitle(act: ActItem): string {
+/** Show the English-only title on the English site; keep full title on the Nepali site. */
+function displayTitle(act: ActItem, isNepali: boolean): string {
+  if (isNepali) return act.title.trim();
   if (act.titleEn && act.titleEn.trim()) return act.titleEn.trim();
   return act.title.replace(/\s*\([^()]*[\u0900-\u097F][^()]*\)\s*/gu, '').trim();
 }
@@ -341,12 +407,18 @@ function ActCard({
   act,
   index,
   categoryLabel,
+  isNepali,
+  viewLabel,
+  downloadLabel,
   onView,
   onDownload,
 }: {
   act: ActItem;
   index: number;
   categoryLabel: string;
+  isNepali: boolean;
+  viewLabel: string;
+  downloadLabel: string;
   onView: () => void;
   onDownload: () => void;
 }) {
@@ -361,7 +433,7 @@ function ActCard({
         {/* Title and metadata */}
         <div className="flex-1 min-w-0 pr-1">
           <h2 className="text-sm sm:text-base font-extrabold text-navy dark:text-white leading-snug group-hover:text-accent transition-colors line-clamp-2">
-            {displayTitle(act)}
+            {displayTitle(act, isNepali)}
           </h2>
 
           <div className="mt-1.5 flex items-center gap-2 flex-wrap">
@@ -386,7 +458,7 @@ function ActCard({
           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-black/10 dark:border-white/10 bg-slate-50 dark:bg-zinc-800/80 text-xs font-bold text-navy dark:text-white hover:border-accent hover:text-accent dark:hover:border-accent transition-all active:scale-[0.98]"
         >
           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>View</span>
+          <span>{viewLabel}</span>
         </button>
 
         <button
@@ -395,7 +467,7 @@ function ActCard({
           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-white hover:bg-accent-hover shadow-xs transition-all active:scale-[0.98]"
         >
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Download</span>
+          <span>{downloadLabel}</span>
         </button>
       </div>
     </div>

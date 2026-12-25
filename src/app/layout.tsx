@@ -34,6 +34,7 @@ const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
   variable: '--font-jakarta',
   display: 'swap',
+  preload: false,
 });
 
 /**
@@ -42,11 +43,12 @@ const jakarta = Plus_Jakarta_Sans({
  * Devanagari webfont. Both keep tall x-heights so mixed EN/NE replies at
  * 15px stay legible. Scoped to the AskAI widget via `.chat-font`.
  */
-const inter = Inter({ subsets: ['latin'], variable: '--font-chat-latin', display: 'swap' });
+const inter = Inter({ subsets: ['latin'], variable: '--font-chat-latin', display: 'swap', preload: false });
 const notoDevanagari = Noto_Sans_Devanagari({
   subsets: ['devanagari'],
   variable: '--font-chat-devanagari',
   display: 'swap',
+  preload: false,
 });
 
 // Defined once at module scope rather than re-created on every render.
