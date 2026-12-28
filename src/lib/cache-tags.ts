@@ -19,3 +19,5 @@ export const ANNOUNCEMENT_CACHE_TAG = 'announcement';
 /** Cache tag for admin-managed URL redirect rules. */
 export const REDIRECTS_CACHE_TAG = 'redirects';
 
+/** Cache tag for public Acts & Laws listings (/acts-and-laws and /nepali/ain-kanun). */
+export const ACTS_CACHE_TAG = 'acts';
