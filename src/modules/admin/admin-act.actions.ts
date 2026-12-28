@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { createSafeAction, UserFacingError } from '@/lib/safe-action';
 import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import { ContentStatus, Role } from '@prisma/client';
 import { slugify, slugifyWithFallback, withUniqueSlug } from '@/lib/slug';
 import { ALL_ACT_CATEGORIES, ActCategoryValue, isNepaliActCategory } from '@/modules/acts/act.constants';
 import { isSafeAssetUrl, SAFE_ASSET_URL_MESSAGE } from '@/lib/url-validation';
+import { ACTS_CACHE_TAG } from '@/lib/cache-tags';
 
 const categoryValues = ALL_ACT_CATEGORIES.map((c) => c.value) as [ActCategoryValue, ...ActCategoryValue[]];
 
@@ -39,6 +40,7 @@ const slugIsTaken = (excludeId?: string) => async (slug: string) => {
 };
 
 const revalidateActRoutes = () => {
+  revalidateTag(ACTS_CACHE_TAG, { expire: 0 });
   revalidatePath('/acts-and-laws');
   revalidatePath('/admin/acts');
   revalidatePath('/nepali');

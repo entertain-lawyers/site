@@ -7,8 +7,10 @@ import { PostType } from '@prisma/client';
 import { batchResolvePostAuthorsForDisplay } from '@/lib/post-author';
 import AuthorBioTrigger from '@/components/author/AuthorBioTrigger';
 import { maybeRedirectFromRules } from '@/lib/redirects';
+import { unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { isMissingTableError } from '@/lib/prisma-errors';
+import { ACTS_CACHE_TAG } from '@/lib/cache-tags';
 import ActsAndLawsClient, { type ActItem } from '@/components/acts/ActsAndLawsClient';
 import { NepaliSubCategoryCard } from '@/components/nepali/NepaliSubCategoryCard';
 import { Reveal } from '@/components/motion/primitives';
@@ -72,6 +74,45 @@ export async function generateMetadata({
   };
 }
 
+const getCachedNepaliActs = unstable_cache(
+  async (): Promise<ActItem[]> => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await prisma.actLaw.findMany({
+          where: {
+            status: 'PUBLISHED',
+            category: { startsWith: 'NE_' },
+          },
+          orderBy: { title: 'asc' },
+          select: {
+            id: true,
+            title: true,
+            titleEn: true,
+            slug: true,
+            category: true,
+            description: true,
+            documentUrl: true,
+            fileSize: true,
+            publishDate: true,
+            status: true,
+          },
+        });
+      } catch (error) {
+        if (isMissingTableError(error)) {
+          return [];
+        }
+        if (attempt === 1) {
+          console.error('[nepali/ain-kanun] Database error:', error);
+          throw error;
+        }
+      }
+    }
+    return [];
+  },
+  ['public-nepali-ain-kanun'],
+  { revalidate: 3600, tags: [ACTS_CACHE_TAG] }
+);
+
 export default async function NepaliCategoryPage({
   params,
   searchParams,
@@ -89,33 +130,7 @@ export default async function NepaliCategoryPage({
   }
 
   if (category === 'ain-kanun') {
-    let acts: ActItem[] = [];
-    try {
-      acts = await prisma.actLaw.findMany({
-        where: {
-          status: 'PUBLISHED',
-          category: { startsWith: 'NE_' },
-        },
-        orderBy: { title: 'asc' },
-        select: {
-          id: true,
-          title: true,
-          titleEn: true,
-          slug: true,
-          category: true,
-          description: true,
-          documentUrl: true,
-          fileSize: true,
-          publishDate: true,
-          status: true,
-        },
-      });
-    } catch (error) {
-      if (!isMissingTableError(error)) {
-        console.error('[nepali/ain-kanun] Database error:', error);
-      }
-    }
-
+    const acts = await getCachedNepaliActs();
     return <ActsAndLawsClient initialActs={acts} initialCategory={sp.category} lang="ne" />;
   }
 
